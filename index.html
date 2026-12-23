@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maxviewport-fit=cover">
 <title>广营大厦 A-803 · 3D 户型</title>
 <meta name="description" content="广营大厦 A-803 可旋转 3D 户型：三室两厅 · 衣帽间 / 干区 / 生活阳台，支持拖动旋转、滚轮缩放、俯视切换。">
+<meta itemprop="name" content="广营大厦 A-803 · 可旋转 3D 户型">
+<meta itemprop="description" content="拖动旋转、滚轮缩放，查看衣帽间、岛台、厨房与生活阳台的三维户型。">
+<meta itemprop="image" content="https://fanfan-cc.github.io/a803-3d/cover.png">
+<meta property="og:site_name" content="广营大厦 A-803">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta property="og:type" content="website">
 <meta property="og:title" content="广营大厦 A-803 · 可旋转 3D 户型">
 <meta property="og:description" content="拖动旋转、滚轮缩放，查看衣帽间、岛台、厨房与生活阳台的三维户型。">
@@ -77,6 +83,9 @@
 </style>
 </head>
 <body>
+<div id="wxshare" aria-hidden="true" style="position:fixed; left:0; top:0; width:1px; height:1px; overflow:hidden; opacity:0.01; pointer-events:none; z-index:-1;">
+  <img src="cover.png" alt="" width="320" height="320" style="display:block; width:320px; height:320px;">
+</div>
 <div id="stage"></div>
 
 <header class="hud">
@@ -98,8 +107,8 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    "three": "./vendor/three.module.min.js",
+    "three/addons/": "./vendor/"
   }
 }
 </script>
