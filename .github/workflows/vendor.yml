@@ -1,0 +1,32 @@
+name: vendor-three
+
+on:
+  push:
+    paths:
+      - '.github/workflows/vendor.yml'
+      - '.github/scripts/patch_vendor.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download three.js r160 files into vendor/
+        run: |
+          set -e
+          mkdir -p vendor/controls
+          curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" -o vendor/three.module.min.js
+          curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js" -o vendor/controls/OrbitControls.js
+          ls -la vendor vendor/controls
+      - name: Patch index.html (local vendor + WeChat share image)
+        run: python3 .github/scripts/patch_vendor.py
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html vendor
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Self-host three.js r160 (fix WeChat loading) and add WeChat share image"; git push; fi
