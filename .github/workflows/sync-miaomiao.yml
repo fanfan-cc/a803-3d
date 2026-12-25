@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/TUzW4TS8KW" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/tDh1ZSi755" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -47,10 +47,15 @@ jobs:
           grep -q "getBubbleTex" /tmp/new_index.html
           grep -q "chat_stand" /tmp/new_index.html
           grep -q "INTERACT_CHAT_LL" /tmp/new_index.html
+          grep -q "catDuoduo" /tmp/new_index.html
+          grep -q "CAT_FUR_TEX" /tmp/new_index.html
+          grep -q "CAT_HEAD_TEX" /tmp/new_index.html
+          grep -q "updateCat" /tmp/new_index.html
+          grep -q "catDecide" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: add CC-LL random interactions (chat, watch TV, eat) with happy gestures and bubbles"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: add cat Duoduo (wander, loaf, jump onto sofa and beds)"; git push; fi
