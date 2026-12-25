@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/vl0XiiizCy" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/ElkPTePlCh" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -34,10 +34,12 @@ jobs:
           grep -q "MOOD_DEFS" /tmp/new_index.html
           grep -q "getMoodState" /tmp/new_index.html
           grep -q "rMoodlets" /tmp/new_index.html
+          grep -q "3230.1, cX1 = 3653.8" /tmp/new_index.html
+          grep -q "bX0 = 3338, bX1 = 3544" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: add mood & moodlets system"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: restyle master bath vanity to walnut & matte beige"; git push; fi
