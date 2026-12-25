@@ -6621,8 +6621,9 @@ const CC_BONE_NAMES = ['Hips','Spine','Spine01','Spine02','neck','Head','LeftSho
 const _mDecode = (s) => { const b = atob(s), n = b.length >> 1, u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const dv = new DataView(u.buffer), o = new Int16Array(n); for (let i = 0; i < n; i++) o[i] = dv.getInt16(i * 2, true); return o; };
 for (const _mk in MOCAP_CLIPS) { const _mc = MOCAP_CLIPS[_mk]; _mc.raw = _mDecode(_mc.data); delete _mc.data; }
 
-function buildResident() {
-  const root = new THREE.Group(); root.name = 'resident'; root.rotation.order = 'YXZ';
+function buildResident(variant) {
+  const IS_LL = variant === 'LL';
+  const root = new THREE.Group(); root.name = IS_LL ? 'residentLL' : 'resident'; root.rotation.order = 'YXZ';
   root.scale.setScalar(CC_SCALE);
   const rig = {
     root, ready: false, bones: {}, rest: { q0: {}, pw: {}, pwRel: {} }, headBone: null,
@@ -6660,7 +6661,7 @@ function buildResident() {
   const M_hairHi = mat(0x34344a, { r: 0.28, m: 0.15, ei: 0.40, eiCol: 0x34344a, double: true });            // 冷调高光发丝
   const M_shoe = mat(0x121217, { r: 0.30, m: 0.06, ei: 0.18, eiCol: 0x2a2a32, double: true });             // 黑色漆面尖头细高跟
   const M_sole = mat(0x0c0c10, { r: 0.48, ei: 0.12 });
-  const M_lid  = mat(0xf1ded8, { r: 0.58, ei: 0.28, eiCol: 0x8e8280 });                                 // 闭眼眼皮（冷白皮）
+  const M_lid  = mat(IS_LL ? 0xe6c7b6 : 0xf1ded8, { r: 0.58, ei: 0.28, eiCol: IS_LL ? 0x86705f : 0x8e8280 });                                 // 闭眼眼皮
   const M_lash = mat(0x171216, { r: 0.60, ei: 0.06 });
   const M_skinDecal = mat(0xffffff, { r: 0.58, ei: 0.28, eiCol: 0xffffff });
 
@@ -6761,7 +6762,7 @@ function buildResident() {
   const _mH0 = new THREE.Vector3(), _mH1 = new THREE.Vector3();
   function applyMocapBones(name, t) {
     const mc = MOCAP_CLIPS[name]; if (!mc || !mc.raw) return;
-    const B = resident.rig.bones, raw = mc.raw, nb = mc.bones.length, stride = 3 + nb * 4;
+    const B = rig.bones, raw = mc.raw, nb = mc.bones.length, stride = 3 + nb * 4;
     let u = t % mc.dur; if (u < 0) u += mc.dur;
     const ff = u * mc.fps, f0 = Math.floor(ff), fr = ff - f0;
     const i0 = f0 % mc.n, i1 = (f0 + 1) % mc.n;
@@ -6911,12 +6912,12 @@ function buildResident() {
           if (z > zc && wb > 0) {
             const frontMask = SX(0.0, 0.065, z - zc);
             const gx = Math.abs(x) - 0.055;
-            const bump = Math.exp(-(gx * gx) / (0.056 * 0.056)) * Math.exp(-Math.pow((y - 1.218) / 0.058, 2));
-            z += (0.043 * bump + 0.016 * wb) * frontMask;
+            const bump = Math.exp(-(gx * gx) / ((IS_LL ? 0.060 : 0.056) * (IS_LL ? 0.060 : 0.056))) * Math.exp(-Math.pow((y - 1.218) / 0.058, 2));
+            z += ((IS_LL ? 0.060 : 0.043) * bump + (IS_LL ? 0.025 : 0.016) * wb) * frontMask;
           }
           // 胯/臀：加宽、后翘
           const wh = SX(0.825, 0.895, y) * (1 - SX(0.950, 1.008, y)) * aKeep;
-          x *= 1 + 0.105 * wh;
+          x *= 1 + (IS_LL ? 0.115 : 0.105) * wh;
           if (z < zc) z = zc + (z - zc) * (1 + 0.17 * wh);
           else z = zc + (z - zc) * (1 + 0.025 * wh);
         }
@@ -7013,13 +7014,18 @@ function buildResident() {
             const blueCloth = b > r + 3 && b > gg - 4 && b > 25;
             // 底模整体归一为冷白瓷肌：明暗对比压到几乎为零，彻底抹掉原贴图的旧眼白/瞳孔/眼线/灰内衣/旧裤边
             const nl = CL(236 + (l - 170) * 0.08, 232, 239);
-            if (blueCloth) { R = nl + 16; G = nl + 1; B = nl - 4; }
-            else { R = nl + 18; G = nl + 1; B = nl - 3; }
+            if (IS_LL) {
+              // LL：暖调白嫩蜜桃肌（比 CC 更暖、更红润）
+              R = nl + 18; G = nl - 8; B = nl - 30;
+            } else {
+              if (blueCloth) { R = nl + 16; G = nl + 1; B = nl - 4; }
+              else { R = nl + 18; G = nl + 1; B = nl - 3; }
+            }
             d[k] = CL(R, 0, 255); d[k + 1] = CL(G, 0, 255); d[k + 2] = CL(B, 0, 255); d[k + 3] = 255;
           }
           g2.putImageData(id, 0, 0);
           const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.flipY = oldMap.flipY; tx.wrapS = oldMap.wrapS; tx.wrapT = oldMap.wrapT; tx.anisotropy = 4; tx.needsUpdate = true;
-          const bm = baseMesh.material; bm.map = tx; bm.emissiveMap = tx; bm.normalMap = null; bm.emissive = new THREE.Color(0x939095); bm.emissiveIntensity = 0.20; bm.roughness = 0.52; bm.color.set(0xffffff); bm.needsUpdate = true;
+          const bm = baseMesh.material; bm.map = tx; bm.emissiveMap = tx; bm.normalMap = null; bm.emissive = new THREE.Color(IS_LL ? 0x9a8272 : 0x939095); bm.emissiveIntensity = 0.20; bm.roughness = 0.52; bm.color.set(0xffffff); bm.needsUpdate = true;
         }
       } catch (e) { console.warn('[CC] repaint skin failed', e); }
 
@@ -7120,6 +7126,14 @@ function buildResident() {
       buildClippedLayer('ccTopBody', topBodySel, [{ a: 1, more: true, val: 1.080 }, { a: 1, more: false, val: 1.468 }], 0.0042, M_top, null, 1);
       const topArmSel = (a, b, c) => ((armWOf(a) + armWOf(b) + armWOf(c)) / 3 > 0.24) && ((headWOf(a) + headWOf(b) + headWOf(c)) / 3 < 0.35);
       buildClippedLayer('ccTopArms', topArmSel, [], 0.0042, M_top, null, 1);
+      // 4a-LL 黑色高腰包臀迷你短裙：沿用 CC 干净的黑色紧身高领上衣 + 同料黑色迷你裙（与上衣腰线重叠成一条黑色短裙）
+      if (IS_LL) {
+        const M_dress = new THREE.MeshStandardMaterial({ color: 0x0a0a0f, roughness: 0.54, metalness: 0.04, emissive: new THREE.Color(0x101018), emissiveIntensity: 0.52, side: THREE.DoubleSide });
+        const skirtSel = (a, b, c) => ((CW.arm[a] + CW.hand[a] + CW.arm[b] + CW.hand[b] + CW.arm[c] + CW.hand[c]) / 3 < 0.32) && ((CW.head[a] + CW.head[b] + CW.head[c]) / 3 < 0.2);
+        buildClippedLayer('llDress', skirtSel, [{ a: 1, more: false, val: 1.085 }, { a: 1, more: true, val: 0.700 }], 0.0046, M_dress, null, 1);
+        const M_hem = new THREE.MeshStandardMaterial({ color: 0x08080c, roughness: 0.60, metalness: 0.02, emissive: new THREE.Color(0x0c0c14), emissiveIntensity: 0.42, side: THREE.DoubleSide });
+        buildClippedLayer('llDressHem', skirtSel, [{ a: 1, more: false, val: 0.80 }, { a: 1, more: true, val: 0.700 }], 0.0105, M_hem, null, 3);
+      }
       // 4b 低腰水洗蓝牛仔裤（腰口 y≈0.960，裤脚到脚踝上方；带水洗褪色/猫须/中缝暗线）
       const denimColor = (x, y, z) => {
         const front = SX(-0.045, 0.075, z), ax = Math.abs(x);
@@ -7250,6 +7264,29 @@ function buildResident() {
         const jump = new THREE.Mesh(new THREE.TorusGeometry(0.0038, 0.0013, 5, 10), M_metal); jump.position.set(0, 0.004, 0.003); pend.add(jump);
       }
 
+      // —— 6-LL 黑色麂皮颈圈 + 银色 SUGA 字母（挂 Neck 骨，随头颈转动）
+      if (IS_LL) {
+        const neckAtt = attachOf('neck');
+        if (neckAtt) {
+          const neckRest = boneRest('neck');
+          const nf0 = 0.046, nbT = -0.050, ncz = -0.004, nrz = 0.056, nrx = 0.049;
+          const M_choker = new THREE.MeshStandardMaterial({ color: 0x0b0b0f, roughness: 0.72, metalness: 0.03, emissive: new THREE.Color(0x15151d), emissiveIntensity: 0.55, side: THREE.DoubleSide });
+          const band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.020, 40, 1, true), M_choker);
+          band.name = 'llChokerBand';
+          band.scale.set(nrx, 1, nrz); band.position.set(-neckRest.x, 1.412 - neckRest.y, ncz - neckRest.z); neckAtt.add(band);
+          const sugCv = document.createElement('canvas'); sugCv.width = 512; sugCv.height = 128;
+          const sg2 = sugCv.getContext('2d'); sg2.clearRect(0, 0, 512, 128);
+          sg2.font = '600 108px Georgia, "Times New Roman", serif'; sg2.textAlign = 'center'; sg2.textBaseline = 'middle';
+          const sgrad = sg2.createLinearGradient(0, 18, 0, 112); sgrad.addColorStop(0, '#ffffff'); sgrad.addColorStop(0.45, '#d8dbe4'); sgrad.addColorStop(1, '#8e929e');
+          sg2.fillStyle = sgrad; sg2.strokeStyle = 'rgba(40,42,52,0.85)'; sg2.lineWidth = 4; sg2.strokeText('SUGA', 256, 66); sg2.fillText('SUGA', 256, 66);
+          const sugTex = new THREE.CanvasTexture(sugCv); sugTex.colorSpace = THREE.SRGBColorSpace; sugTex.anisotropy = 8;
+          const sugPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.0165), new THREE.MeshBasicMaterial({ map: sugTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+          sugPlate.name = 'llSugaPlate';
+          sugPlate.position.set(-neckRest.x, 1.412 - neckRest.y, 0.060 - neckRest.z); neckAtt.add(sugPlate);
+          window.__LL_CHK = { nf0, nbT, nrz, nrx, neckRest: neckRest.toArray(), bandS: band.scale.toArray(), platePos: sugPlate.position.toArray() };
+        }
+      }
+
       // —— 7) 精致大眼娃娃妆面部贴花（解析式脸部曲面，稳定贴合、不随旧发/鼻尖采样漂移）
       faceFrontZ = faceSurfaceZ;
       rig.dbgFace = { rh: [headRest.x, headRest.y, headRest.z], sp: spineRest.toArray().map(v => +v.toFixed(3)), b: [bodyBackZ(0, 1.55), bodyBackZ(0, 1.5), bodyBackZ(0, 1.4), bodyBackZ(0, 1.3), bodyBackZ(0, 1.1), bodyBackZ(0.08, 1.35)].map(v => +v.toFixed(3)), zEye: faceSurfaceZ(0.0345, 1.557), zLip: faceSurfaceZ(0, 1.4845), zCheek: faceSurfaceZ(0.043, 1.516), zNose: faceSurfaceZ(0, 1.505) };
@@ -7281,7 +7318,9 @@ function buildResident() {
           const w = 512, h = 336, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
           g.clearRect(0, 0, w, h);
           // 眼周粉棕晕染（不再铺肤底椭圆：旧眼妆已在底色贴图中抹净，避免3/4视角出现贴片色差）
-          softEllipse(g, 270, 150, 215, 150, [[0, 'rgba(232,158,164,0.26)'], [0.6, 'rgba(238,176,180,0.13)'], [1, 'rgba(244,224,218,0)']]);
+          softEllipse(g, 270, 150, 215, 150, IS_LL
+            ? [[0, 'rgba(186,112,142,0.42)'], [0.6, 'rgba(206,134,158,0.22)'], [1, 'rgba(236,208,214,0)']]
+            : [[0, 'rgba(232,158,164,0.26)'], [0.6, 'rgba(238,176,180,0.13)'], [1, 'rgba(244,224,218,0)']]);
           // 眼白：杏形（外眼角向右上挑）
           const eyePath = () => { g.beginPath(); g.moveTo(72, 184); g.bezierCurveTo(112, 112, 208, 66, 304, 72); g.bezierCurveTo(374, 78, 428, 110, 462, 148); g.bezierCurveTo(424, 202, 356, 248, 264, 252); g.bezierCurveTo(176, 254, 110, 226, 72, 184); g.closePath(); };
           eyePath(); g.save(); g.clip();
@@ -7291,12 +7330,17 @@ function buildResident() {
           // 虹膜：大而亮，深棕黑渐变（比旧版略收，不再夸张占满眼眶）
           const ix = 284, iy = 166, ir = 86;
           rg = g.createRadialGradient(ix - 8, iy + 8, 8, ix, iy, ir);
-          rg.addColorStop(0, '#1a0f0d'); rg.addColorStop(0.32, '#2f1c17'); rg.addColorStop(0.62, '#543227'); rg.addColorStop(0.86, '#2a1814'); rg.addColorStop(1, '#0b0707');
+          if (IS_LL) {
+            rg.addColorStop(0, '#17131f'); rg.addColorStop(0.28, '#2c243d'); rg.addColorStop(0.58, '#5a4a78'); rg.addColorStop(0.84, '#3b3053'); rg.addColorStop(1, '#0c0a12');
+          } else {
+            rg.addColorStop(0, '#1a0f0d'); rg.addColorStop(0.32, '#2f1c17'); rg.addColorStop(0.62, '#543227'); rg.addColorStop(0.86, '#2a1814'); rg.addColorStop(1, '#0b0707');
+          }
           g.fillStyle = rg; g.beginPath(); g.arc(ix, iy, ir, 0, Math.PI * 2); g.fill();
           g.save(); g.beginPath(); g.arc(ix, iy, ir - 4, 0, Math.PI * 2); g.clip();
-          for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, r0 = ir * 0.40, r1 = ir * (0.80 + 0.12 * Math.sin(k * 3.1)); g.strokeStyle = k % 2 ? 'rgba(150,96,76,0.20)' : 'rgba(8,5,5,0.28)'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(ix + Math.cos(a) * r0, iy + Math.sin(a) * r0); g.lineTo(ix + Math.cos(a) * r1, iy + Math.sin(a) * r1); g.stroke(); }
+          for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, r0 = ir * 0.40, r1 = ir * (0.80 + 0.12 * Math.sin(k * 3.1)); g.strokeStyle = IS_LL ? (k % 2 ? 'rgba(164,146,208,0.28)' : 'rgba(8,6,14,0.34)') : (k % 2 ? 'rgba(150,96,76,0.20)' : 'rgba(8,5,5,0.28)'); g.lineWidth = 1.8; g.beginPath(); g.moveTo(ix + Math.cos(a) * r0, iy + Math.sin(a) * r0); g.lineTo(ix + Math.cos(a) * r1, iy + Math.sin(a) * r1); g.stroke(); }
           // 下半虹膜暖棕反光
-          g.fillStyle = 'rgba(176,112,88,0.38)'; g.beginPath(); g.ellipse(ix + 2, iy + 38, 50, 25, 0, 0, Math.PI * 2); g.fill();
+          const lowRef = IS_LL ? 'rgba(166,146,208,0.46)' : 'rgba(176,112,88,0.38)';
+          g.fillStyle = lowRef; g.beginPath(); g.ellipse(ix + 2, iy + 38, 50, 25, 0, 0, Math.PI * 2); g.fill();
           g.fillStyle = '#070505'; g.beginPath(); g.arc(ix, iy - 2, 36, 0, Math.PI * 2); g.fill();
           g.restore();
           g.strokeStyle = '#080606'; g.lineWidth = 7; g.beginPath(); g.arc(ix, iy, ir - 2, 0, Math.PI * 2); g.stroke();
@@ -7308,17 +7352,23 @@ function buildResident() {
           // 下睑粉线 + 卧蚕阴影
           g.strokeStyle = 'rgba(216,118,130,0.62)'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(152, 238); g.quadraticCurveTo(276, 264, 398, 206); g.stroke();
           g.restore();
-          // 上眼线：浓黑、外眼角上挑拉长
+          // 上眼线：浓黑、外眼角上挑拉长（LL 更浓的烟熏紫眼影 + 粗眼线）
+          if (IS_LL) {
+            g.strokeStyle = 'rgba(84,56,100,0.46)'; g.lineCap = 'round'; g.lineWidth = 42;
+            g.beginPath(); g.moveTo(62, 178); g.bezierCurveTo(108, 96, 208, 48, 310, 56); g.bezierCurveTo(382, 62, 436, 98, 466, 140); g.stroke();
+            softEllipse(g, 270, 236, 150, 44, [[0, 'rgba(168,92,128,0.42)'], [1, 'rgba(190,120,150,0)']]);
+          }
           g.strokeStyle = '#0b0708'; g.lineCap = 'round';
-          g.lineWidth = 19; g.beginPath(); g.moveTo(74, 186); g.bezierCurveTo(114, 112, 208, 68, 304, 74); g.bezierCurveTo(372, 80, 424, 112, 456, 148); g.stroke();
-          g.lineWidth = 10; g.beginPath(); g.moveTo(448, 144); g.quadraticCurveTo(478, 134, 496, 112); g.stroke();
+          g.lineWidth = IS_LL ? 25 : 19; g.beginPath(); g.moveTo(74, 186); g.bezierCurveTo(114, 112, 208, 68, 304, 74); g.bezierCurveTo(372, 80, 424, 112, 456, 148); g.stroke();
+          g.lineWidth = IS_LL ? 13 : 10; g.beginPath(); g.moveTo(448, 144); g.quadraticCurveTo(IS_LL ? 486 : 478, 132, IS_LL ? 504 : 496, 108); g.stroke();
           // 上睫毛：外半段拉长尖刺，内半段短细
           const lashes = [[188, 86, 182, 60, 9], [228, 74, 228, 46, 10], [270, 70, 278, 40, 11], [312, 74, 330, 46, 12], [352, 84, 380, 54, 13], [390, 100, 428, 70, 13], [424, 122, 470, 96, 11], [448, 140, 492, 124, 8]];
-          for (const [x0, y0, x1, y1, wd] of lashes) { g.fillStyle = '#0c0809'; g.beginPath(); g.moveTo(x0 - wd * 0.5, y0 + 4); g.quadraticCurveTo((x0 + x1) / 2 - 2, (y0 + y1) / 2 - 4, x1, y1); g.quadraticCurveTo((x0 + x1) / 2 + wd * 0.35, (y0 + y1) / 2 + 5, x0 + wd * 0.5, y0 - 2); g.closePath(); g.fill(); }
-          // 下眼线 + 少量下睫毛
-          g.strokeStyle = 'rgba(40,26,26,0.72)'; g.lineWidth = 3.8; g.beginPath(); g.moveTo(252, 252); g.bezierCurveTo(328, 246, 398, 208, 446, 156); g.stroke();
+          const lashK = IS_LL ? 1.24 : 1;
+          for (const [x0, y0, x1, y1, wd] of lashes) { const w2 = wd * lashK; g.fillStyle = '#0c0809'; g.beginPath(); g.moveTo(x0 - w2 * 0.5, y0 + 4); g.quadraticCurveTo((x0 + x1) / 2 - 2, (y0 + y1) / 2 - 4, x1 + (IS_LL ? 4 : 0), y1 - (IS_LL ? 4 : 0)); g.quadraticCurveTo((x0 + x1) / 2 + w2 * 0.35, (y0 + y1) / 2 + 5, x0 + w2 * 0.5, y0 - 2); g.closePath(); g.fill(); }
+          // 下眼线 + 下睫毛
+          g.strokeStyle = IS_LL ? 'rgba(34,20,34,0.86)' : 'rgba(40,26,26,0.72)'; g.lineWidth = IS_LL ? 5.2 : 3.8; g.beginPath(); g.moveTo(252, 252); g.bezierCurveTo(328, 246, 398, 208, 446, 156); g.stroke();
           const low = [[344, 238, 356, 260], [380, 218, 398, 242], [414, 190, 438, 210]];
-          for (const [x0, y0, x1, y1] of low) { g.strokeStyle = 'rgba(18,12,13,0.85)'; g.lineWidth = 2.8; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+          for (const [x0, y0, x1, y1] of low) { g.strokeStyle = 'rgba(18,12,13,0.85)'; g.lineWidth = IS_LL ? 3.6 : 2.8; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
           // 双眼皮褶皱
           g.strokeStyle = 'rgba(126,78,72,0.34)'; g.lineWidth = 3.6; g.beginPath(); g.moveTo(140, 120); g.bezierCurveTo(204, 74, 300, 58, 388, 92); g.stroke();
           return cv;
@@ -7337,14 +7387,22 @@ function buildResident() {
         {
           const browCv = document.createElement('canvas'); browCv.width = 512; browCv.height = 128;
           const g = browCv.getContext('2d'); g.clearRect(0, 0, 512, 128); g.lineCap = 'round';
-          g.strokeStyle = 'rgba(34,25,23,0.90)'; g.lineWidth = 26; g.beginPath(); g.moveTo(92, 82); g.quadraticCurveTo(244, 56, 406, 62); g.stroke();
-          g.strokeStyle = 'rgba(28,20,18,0.92)'; g.lineWidth = 15; g.beginPath(); g.moveTo(376, 62); g.quadraticCurveTo(438, 58, 484, 48); g.stroke();
-          g.strokeStyle = 'rgba(42,30,27,0.62)'; g.lineWidth = 11; g.beginPath(); g.moveTo(66, 84); g.quadraticCurveTo(82, 76, 108, 74); g.stroke();
+          if (IS_LL) {
+            // LL：深棕上挑弧形挑眉（眉峰明显、毛流感更重，贴近眼睛）
+            g.strokeStyle = 'rgba(42,30,26,0.90)'; g.lineWidth = 26; g.beginPath(); g.moveTo(98, 86); g.quadraticCurveTo(236, 42, 390, 50); g.stroke();
+            g.strokeStyle = 'rgba(34,24,21,0.93)'; g.lineWidth = 16; g.beginPath(); g.moveTo(356, 52); g.quadraticCurveTo(432, 50, 486, 74); g.stroke();
+            g.strokeStyle = 'rgba(52,38,33,0.65)'; g.lineWidth = 13; g.beginPath(); g.moveTo(66, 88); g.quadraticCurveTo(84, 76, 116, 76); g.stroke();
+            for (let k = 0; k < 9; k++) { g.strokeStyle = 'rgba(28,20,17,0.42)'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(126 + k * 27, 78 - k * 2.4); g.lineTo(136 + k * 27, 58 - k * 1.3); g.stroke(); }
+          } else {
+            g.strokeStyle = 'rgba(34,25,23,0.90)'; g.lineWidth = 26; g.beginPath(); g.moveTo(92, 82); g.quadraticCurveTo(244, 56, 406, 62); g.stroke();
+            g.strokeStyle = 'rgba(28,20,18,0.92)'; g.lineWidth = 15; g.beginPath(); g.moveTo(376, 62); g.quadraticCurveTo(438, 58, 484, 48); g.stroke();
+            g.strokeStyle = 'rgba(42,30,27,0.62)'; g.lineWidth = 11; g.beginPath(); g.moveTo(66, 84); g.quadraticCurveTo(82, 76, 108, 74); g.stroke();
+          }
           const browCvM = document.createElement('canvas'); browCvM.width = 512; browCvM.height = 128;
           const bg = browCvM.getContext('2d'); bg.translate(512, 0); bg.scale(-1, 1); bg.drawImage(browCv, 0, 0);
           for (const [sx, cv] of [[1, browCv], [-1, browCvM]]) {
             const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
-            const bm2 = new THREE.Mesh(decalGeo(sx * 0.0345, 1.5665, 0.050, 0.0125, 12, 5, faceSurfaceZ, 0.0013, headRest), M_decal(tx, 0.10, true));
+            const bm2 = new THREE.Mesh(decalGeo(sx * 0.0345, IS_LL ? 1.5625 : 1.5665, IS_LL ? 0.052 : 0.050, IS_LL ? 0.0145 : 0.0125, 12, 5, faceSurfaceZ, 0.0013, headRest), M_decal(tx, 0.10, true));
             bm2.renderOrder = 7; bm2.frustumCulled = false; headAttFace.add(bm2);
           }
         }
@@ -7352,12 +7410,12 @@ function buildResident() {
         const blushCv = document.createElement('canvas'); blushCv.width = 256; blushCv.height = 192;
         {
           const g = blushCv.getContext('2d'); g.clearRect(0, 0, 256, 192); g.save(); g.translate(128, 100); g.scale(1, 0.66);
-          const rg = g.createRadialGradient(0, 0, 6, 0, 0, 118); rg.addColorStop(0, 'rgba(240,122,138,0.62)'); rg.addColorStop(0.45, 'rgba(240,132,146,0.34)'); rg.addColorStop(1, 'rgba(242,150,160,0)');
+          const rg = g.createRadialGradient(0, 0, 6, 0, 0, 118); rg.addColorStop(0, IS_LL ? 'rgba(210,86,116,0.66)' : 'rgba(240,122,138,0.62)'); rg.addColorStop(0.45, IS_LL ? 'rgba(216,104,130,0.36)' : 'rgba(240,132,146,0.34)'); rg.addColorStop(1, 'rgba(242,140,156,0)');
           g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 118, 0, Math.PI * 2); g.fill(); g.restore();
         }
         const blushTex = new THREE.CanvasTexture(blushCv); blushTex.colorSpace = THREE.SRGBColorSpace;
         rig.eyesLit = new THREE.Group(); rig.eyesLit.name = 'ccBlush'; headAttFace.add(rig.eyesLit);
-        const mb = M_decal(blushTex, 0.08, true); mb.opacity = 0.9;
+        const mb = M_decal(blushTex, 0.08, true); mb.opacity = IS_LL ? 0.95 : 0.9;
         for (const sx of [-1, 1]) {
           const bg2 = decalGeo(sx * 0.043, 1.516, 0.046, 0.030, 10, 8, faceSurfaceZ, 0.0012, headRest);
           const bm = new THREE.Mesh(bg2, mb); bm.renderOrder = 6; bm.frustumCulled = false; rig.eyesLit.add(bm);
@@ -7375,7 +7433,11 @@ function buildResident() {
           // 旧唇色已在底色贴图中抹净，唇妆只画唇体与水光（透明底）
           const lipPath = () => { g.beginPath(); g.moveTo(78, 158); g.bezierCurveTo(114, 138, 152, 108, 192, 110); g.bezierCurveTo(222, 112, 238, 128, 256, 128); g.bezierCurveTo(274, 128, 290, 112, 320, 110); g.bezierCurveTo(360, 108, 398, 138, 434, 158); g.bezierCurveTo(404, 190, 352, 224, 300, 232); g.bezierCurveTo(276, 236, 236, 236, 212, 232); g.bezierCurveTo(160, 224, 108, 190, 78, 158); g.closePath(); };
           lipPath(); g.save(); g.clip();
-          const lg = g.createLinearGradient(0, 108, 0, 236); lg.addColorStop(0, '#c86f7b'); lg.addColorStop(0.30, '#d9848d'); lg.addColorStop(0.58, '#ec9ba1'); lg.addColorStop(0.82, '#e2858e'); lg.addColorStop(1, '#d0707c');
+          const lg = g.createLinearGradient(0, 108, 0, 236);
+          const lipSets = IS_LL
+            ? ['#8e4a5f', '#a95b72', '#c27a8f', '#b5667d', '#935064']
+            : ['#c86f7b', '#d9848d', '#ec9ba1', '#e2858e', '#d0707c'];
+          lg.addColorStop(0, lipSets[0]); lg.addColorStop(0.30, lipSets[1]); lg.addColorStop(0.58, lipSets[2]); lg.addColorStop(0.82, lipSets[3]); lg.addColorStop(1, lipSets[4]);
           g.fillStyle = lg; g.fillRect(60, 96, 400, 150);
           // 下唇水光
           let rg = g.createRadialGradient(256, 196, 2, 256, 196, 92); rg.addColorStop(0, 'rgba(255,240,240,0.55)'); rg.addColorStop(0.55, 'rgba(255,232,234,0.16)'); rg.addColorStop(1, 'rgba(255,232,234,0)'); g.fillStyle = rg; g.beginPath(); g.ellipse(256, 196, 82, 32, 0, 0, Math.PI * 2); g.fill();
@@ -7390,9 +7452,23 @@ function buildResident() {
           g.fillStyle = 'rgba(116,58,66,0.42)'; g.beginPath(); g.arc(80, 158, 4.2, 0, Math.PI * 2); g.arc(432, 158, 4.2, 0, Math.PI * 2); g.fill();
         }
         const lipTex = new THREE.CanvasTexture(lipCv); lipTex.colorSpace = THREE.SRGBColorSpace; lipTex.anisotropy = 8;
-        const lipMesh = new THREE.Mesh(decalGeo(0, 1.4845, 0.052, 0.0305, 14, 9, faceSurfaceZ, 0.0016, headRest), M_decal(lipTex, 0.12, true)); lipMesh.renderOrder = 9; lipMesh.frustumCulled = false; headAttFace.add(lipMesh);
-        // 7d 耳饰：左侧小银耳钉/耳圈
-        for (const sx of [-1, 1]) {
+        const lipMesh = new THREE.Mesh(decalGeo(0, IS_LL ? 1.4835 : 1.4845, IS_LL ? 0.0545 : 0.052, IS_LL ? 0.033 : 0.0305, 14, 9, faceSurfaceZ, 0.0016, headRest), M_decal(lipTex, 0.12, true)); lipMesh.renderOrder = 9; lipMesh.frustumCulled = false; headAttFace.add(lipMesh);
+        if (IS_LL) {
+          // LL 左脸颊小泪痣 + 右眉骨下小痣
+          const mkMole = (mx, my, r) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d'); const rg2 = g2.createRadialGradient(32, 32, 1, 32, 32, 26); rg2.addColorStop(0, 'rgba(64,40,36,0.9)'); rg2.addColorStop(0.55, 'rgba(78,50,44,0.75)'); rg2.addColorStop(1, 'rgba(78,50,44,0)'); g2.fillStyle = rg2; g2.fillRect(0, 0, 64, 64); const tx2 = new THREE.CanvasTexture(c); tx2.colorSpace = THREE.SRGBColorSpace; const mm2 = new THREE.Mesh(decalGeo(mx, my, r * 6, r * 6, 4, 4, faceSurfaceZ, 0.0015, headRest), M_decal(tx2, 0.02, true)); mm2.renderOrder = 9; headAttFace.add(mm2); };
+          mkMole(0.046, 1.512, 0.0009); mkMole(-0.056, 1.548, 0.0007);
+        }
+        // 7d 耳饰：CC 小银耳钉/耳圈；LL 白色珍珠大耳钉
+        if (IS_LL) {
+          const M_pearl = new THREE.MeshStandardMaterial({ color: 0xfbf7f0, roughness: 0.22, metalness: 0.05, emissive: new THREE.Color(0xd8d0c4), emissiveIntensity: 0.42 });
+          for (const sx of [-1, 1]) {
+            const ex = sx * 0.084, ey = 1.534, ez = -0.006 + headRest.z;
+            const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.0088, 16, 12), M_pearl);
+            pearl.position.set(ex - headRest.x, ey - headRest.y, ez - headRest.z); pearl.scale.set(1, 1, 0.8); headAttFace.add(pearl);
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 8, 6), M_metal);
+            cap.position.set(ex - headRest.x, (ey + 0.009) - headRest.y, ez - headRest.z); headAttFace.add(cap);
+          }
+        } else for (const sx of [-1, 1]) {
           const ex = sx * 0.083, ey = 1.536, ez = -0.004 + headRest.z;
           const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.0075, 0.0017, 6, 14), M_metal);
           hoop.position.set(ex - headRest.x, ey - headRest.y, ez - headRest.z); hoop.rotation.y = sx * 0.7; headAttFace.add(hoop);
@@ -7432,7 +7508,7 @@ function buildResident() {
         }
         // 8a 发壳（椭球剪裁：露脸窗口、底部敞开）
         {
-          const C = { x: 0, y: 1.558, z: -0.014 }, RAD = { x: 0.108, y: 0.145, z: 0.130 };
+          const C = IS_LL ? { x: 0, y: 1.560, z: -0.014 } : { x: 0, y: 1.558, z: -0.014 }, RAD = IS_LL ? { x: 0.110, y: 0.148, z: 0.132 } : { x: 0.108, y: 0.145, z: 0.130 };
           const g0 = new THREE.SphereGeometry(1, 64, 44);
           const p0 = g0.attributes.position, uv0 = g0.attributes.uv, n0 = g0.attributes.normal, idx0 = g0.index.array;
           const pp = [], uu = [], nn = [];
@@ -7441,7 +7517,8 @@ function buildResident() {
             const cx = (p0.getX(i0) + p0.getX(i1) + p0.getX(i2)) / 3, cy = (p0.getY(i0) + p0.getY(i1) + p0.getY(i2)) / 3, cz = (p0.getZ(i0) + p0.getZ(i1) + p0.getZ(i2)) / 3;
             const yw = C.y + cy * RAD.y;
             if (cy < -0.74) continue;                                             // 底部/后颈敞开
-            if (cz > -0.02 && yw < 1.617 && Math.abs(cx) < 0.72) continue;        // 露脸 + 两侧脸颊窗
+            const ax = Math.abs(cx), thYL = 1.604 - 0.026 * SX(0.16, 0.62, ax);
+            if (cz > -0.02 && yw < (IS_LL ? thYL : 1.617) && ax < (IS_LL ? 0.76 : 0.72)) continue;        // 露脸 + 两侧脸颊窗（LL：M 形中分发际线）
             for (const ii of [i0, i1, i2]) {
               pp.push(p0.getX(ii) * RAD.x + C.x - headRest.x, p0.getY(ii) * RAD.y + C.y - headRest.y, p0.getZ(ii) * RAD.z + C.z - headRest.z);
               uu.push(uv0.getX(ii) * 1.5, uv0.getY(ii) * 1.2); nn.push(n0.getX(ii) / RAD.x, n0.getY(ii) / RAD.y, n0.getZ(ii) / RAD.z);
@@ -7450,13 +7527,18 @@ function buildResident() {
           const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uu, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.normalizeNormals();
           addHairMesh(g, M_hair, headRest, hg, 'ccHairCap');
         }
-        // 8b 高颅顶蓬松发量（贴头型的薄层，不堆成大发髻/米奇耳）
-        ellipHair(0.078, 0.038, 0.070, 0, 1.650, -0.036, M_hair, hg, headRest);
-        ellipHair(0.028, 0.048, 0.060, 0.084, 1.602, -0.022, M_hair, hg, headRest);
-        ellipHair(0.028, 0.048, 0.060, -0.084, 1.602, -0.022, M_hair, hg, headRest);
-        ellipHair(0.086, 0.068, 0.060, 0, 1.578, -0.078, M_hair, hg, headRest);
-        ellipHair(0.030, 0.024, 0.030, 0.022, 1.650, -0.058, M_hairPlain, hg, headRest, [0.2, 0.3, -0.2]);
-        ellipHair(0.030, 0.024, 0.030, -0.022, 1.650, -0.058, M_hairPlain, hg, headRest, [0.2, -0.3, 0.2]);
+        // 8b 高颅顶蓬松发量（CC 半扎蓬松发髻；LL 中分长直发：只保留贴头薄层 + 后脑发量，不堆发髻）
+        ellipHair(IS_LL ? 0.084 : 0.078, IS_LL ? 0.040 : 0.038, IS_LL ? 0.072 : 0.070, 0, IS_LL ? 1.654 : 1.650, -0.038, M_hair, hg, headRest);
+        if (!IS_LL) {
+          ellipHair(0.028, 0.048, 0.060, 0.084, 1.602, -0.022, M_hair, hg, headRest);
+          ellipHair(0.028, 0.048, 0.060, -0.084, 1.602, -0.022, M_hair, hg, headRest);
+          ellipHair(0.086, 0.068, 0.060, 0, 1.578, -0.078, M_hair, hg, headRest);
+          ellipHair(0.030, 0.024, 0.030, 0.022, 1.650, -0.058, M_hairPlain, hg, headRest, [0.2, 0.3, -0.2]);
+          ellipHair(0.030, 0.024, 0.030, -0.022, 1.650, -0.058, M_hairPlain, hg, headRest, [0.2, -0.3, 0.2]);
+        } else {
+          ellipHair(0.088, 0.070, 0.064, 0, 1.576, -0.070, M_hair, hg, headRest);
+        }
+        if (!IS_LL) {
         // 8c 齐刘海：贴额薄片 + 17 缕发束（中间齐、两侧渐长顺到颧骨）
         const bangBottom = (x) => {
           const ax = Math.abs(x);
@@ -7495,8 +7577,42 @@ function buildResident() {
           const pt = [[fx * 0.95, yt, faceFrontZ(fx * 0.95, yt) + 0.0135], [fx, 1.608, faceFrontZ(fx, 1.608) + 0.0162], [fx * 1.02, bangBottom(fx) - 0.005, faceFrontZ(fx * 1.02, bangBottom(fx) - 0.005) + 0.016]];
           addHairMesh(strandGeo(pt, 0.0013, 0.0005, 9, 4, headRest), M_hairHi, headRest, hg);
         }
-        // 8d 脸侧长碎发（顺着脸颊/肩头垂到胸下，前端贴住衣胸不穿模）
-        for (const sx of [-1, 1]) {
+        } else {
+          // 8c-LL 中分黑长直：从发缝两侧蓬松扫下、贴颊顺肩胸垂到腰际；无刘海
+          for (const sx of [-1, 1]) {
+            const safeZ = (x, y, z) => { if (y < 1.455) { const fz = bodyFrontZ(x, y); z = Math.max(z, fz + 0.013); } else { const fz = faceFrontZ(x, y); z = Math.max(z, fz + 0.010); } return z; };
+            const crown = [[sx * 0.012, 1.678, 0.022], [sx * 0.034, 1.670, 0.050], [sx * 0.060, 1.646, 0.074], [sx * 0.082, 1.606, 0.070], [sx * 0.094, 1.556, 0.062]].map(p => [p[0], p[1], safeZ(p[0], p[1], p[2])]);
+            addHairMesh(strandGeo(crown, 0.0080, 0.0040, 16, 8, headRest), M_hairPlain, headRest, hg);
+            // 中分刘海：两侧太阳穴各 2 缕顺发际线扫下的厚发束（只贴额角，不压额头中央）
+            for (let k = 0; k < 2; k++) {
+              const dy = -k * 0.008, dz = k * 0.004;
+              const sweep = [
+                [sx * (0.010 + k * 0.006), 1.676 + dy, 0.040 + dz], [sx * (0.050 + k * 0.006), 1.648 + dy, 0.090 + dz], [sx * (0.082 + k * 0.003), 1.608 + dy, 0.098 + dz],
+                [sx * (0.094 + k * 0.002), 1.566 + dy, 0.084 + dz], [sx * 0.096, 1.520, 0.070 + dz]
+              ].map(p => [p[0], p[1], safeZ(p[0], p[1], p[2])]);
+              addHairMesh(strandGeo(sweep, 0.0105 - k * 0.0015, 0.0035, 18, 7, headRest), k % 2 ? M_hair : M_hairPlain, headRest, hg);
+            }
+            const main = [
+              [sx * 0.016, 1.670, 0.046], [sx * 0.042, 1.660, 0.064], [sx * 0.071, 1.636, 0.076], [sx * 0.095, 1.598, 0.070],
+              [sx * 0.102, 1.552, 0.063], [sx * 0.108, 1.504, 0.066], [sx * 0.115, 1.446, 0.076], [sx * 0.118, 1.383, 0.084],
+              [sx * 0.116, 1.320, 0.084], [sx * 0.108, 1.255, 0.082], [sx * 0.098, 1.190, 0.078], [sx * 0.088, 1.125, 0.074], [sx * 0.080, 1.070, 0.070]
+            ].map(p => [p[0], p[1], safeZ(p[0], p[1], p[2])]);
+            addHairMesh(strandGeo(main, 0.0108, 0.0030, 28, 8, headRest), M_hairPlain, headRest, hg);
+            const thin = [
+              [sx * 0.020, 1.668, 0.050], [sx * 0.046, 1.652, 0.068], [sx * 0.074, 1.622, 0.078], [sx * 0.096, 1.575, 0.070],
+              [sx * 0.105, 1.520, 0.068], [sx * 0.112, 1.462, 0.074], [sx * 0.114, 1.400, 0.080], [sx * 0.110, 1.335, 0.080],
+              [sx * 0.100, 1.270, 0.078], [sx * 0.090, 1.205, 0.074], [sx * 0.082, 1.148, 0.070]
+            ].map(p => [p[0], p[1], safeZ(p[0], p[1], p[2])]);
+            addHairMesh(strandGeo(thin, 0.0068, 0.0018, 24, 7, headRest), M_hair, headRest, hg);
+            const wisp = [
+              [sx * 0.026, 1.666, 0.056], [sx * 0.056, 1.640, 0.076], [sx * 0.086, 1.592, 0.072], [sx * 0.100, 1.530, 0.070],
+              [sx * 0.104, 1.455, 0.076], [sx * 0.098, 1.360, 0.078], [sx * 0.085, 1.250, 0.076]
+            ].map(p => [p[0], p[1], safeZ(p[0], p[1], p[2])]);
+            addHairMesh(strandGeo(wisp, 0.0022, 0.0008, 20, 4, headRest), M_hairHi, headRest, hg);
+          }
+        }
+        // 8d 脸侧长碎发（CC：顺着脸颊/肩头垂到胸下，前端贴住衣胸不穿模）
+        if (!IS_LL) for (const sx of [-1, 1]) {
           const safeZ = (x, y, z) => { if (y < 1.455) { const fz = bodyFrontZ(x, y); z = Math.max(z, fz + 0.012); } else { const fz = faceFrontZ(x, y); z = Math.max(z, fz + 0.010); } return z; };
           const main = [
             [sx * 0.064, 1.632, 0.044], [sx * 0.086, 1.592, 0.055], [sx * 0.091, 1.540, 0.060], [sx * 0.088, 1.488, 0.062],
@@ -7522,10 +7638,10 @@ function buildResident() {
               const s = j / ny, yTop = 1.565, halfW = 0.082 + 0.055 * SX(0.0, 0.56, s) - 0.012 * SX(0.80, 1.0, s);
               for (let i = 0; i <= nx; i++) {
                 const u = i / nx * 2 - 1, x = u * halfW + 0.006 * Math.sin(s * 9 + u * 3.1) * SX(0.1, 0.5, s);
-                const yEdge = 1.078 + 0.030 * Math.pow(Math.abs(u), 1.7) + 0.011 * Math.sin(u * 11 + 1.2);
+                const yEdge = (IS_LL ? 1.040 : 1.078) + 0.030 * Math.pow(Math.abs(u), 1.7) + 0.011 * Math.sin(u * 11 + 1.2);
                 const y = yTop + (yEdge - yTop) * s;
                 const bz = bodyBackZ(x, y);
-                const z = bz - 0.020 - 0.004 * Math.sin(u * 7 + s * 5) - 0.003 * SX(0.2, 0.9, s);
+                const z = (IS_LL ? Math.min(bz, -0.038) - 0.020 : bz - 0.020) - 0.004 * Math.sin(u * 7 + s * 5) - 0.003 * SX(0.2, 0.9, s);
                 pp.push(x - spineRest.x, y - spineRest.y, z - spineRest.z);
               }
             }
@@ -7536,12 +7652,12 @@ function buildResident() {
           for (let k = -3; k <= 3; k++) {
             const u = k / 3, pts = [], nSegP = 8;
             for (let j = 0; j <= nSegP; j++) {
-              const s = j / nSegP, yTop = 1.545, yEnd = 1.086 + 0.036 * Math.abs(u) + 0.014 * Math.sin(k * 1.7);
+              const s = j / nSegP, yTop = 1.545, yEnd = (IS_LL ? 1.048 : 1.086) + 0.036 * Math.abs(u) + 0.014 * Math.sin(k * 1.7);
               const y = yTop + (yEnd - yTop) * s;
               const spread = 0.080 + 0.050 * SX(0.0, 0.68, s) - 0.010 * SX(0.82, 1.0, s);
               const x = u * spread + 0.010 * Math.sin(s * 5.8 + k * 1.3) * SX(0.12, 0.6, s);
               const bz = bodyBackZ(x, y);
-              const z = bz - 0.032 - 0.005 * Math.sin(s * 6.2 + k * 0.9) - 0.004 * SX(0.15, 0.9, s);
+              const z = (IS_LL ? Math.min(bz, -0.042) - 0.032 : bz - 0.032) - 0.005 * Math.sin(s * 6.2 + k * 0.9) - 0.004 * SX(0.15, 0.9, s);
               pts.push([x, y, z]);
             }
             addHairMesh(strandGeo(pts, 0.0105 + 0.002 * Math.cos(k * 1.4), 0.0030, 22, 8, spineRest), k % 2 === 0 ? M_hairPlain : M_hair, spineRest, bg);
@@ -7551,16 +7667,32 @@ function buildResident() {
             for (let j = 0; j <= 6; j++) {
               const s = j / 6, y = 1.525 + (1.115 + 0.02 * Math.abs(u) - 1.525) * s;
               const x = u * (0.080 + 0.042 * SX(0, 0.7, s)) + 0.012 * Math.sin(s * 5.6 + k * 1.5) * s;
-              pts.push([x, y, bodyBackZ(x, y) - 0.038 - 0.002 * Math.sin(s * 7 + k)]);
+              const bz = bodyBackZ(x, y);
+              pts.push([x, y, (IS_LL ? Math.min(bz, -0.045) - 0.038 : bz - 0.038) - 0.002 * Math.sin(s * 7 + k)]);
             }
             addHairMesh(strandGeo(pts, 0.0020, 0.0008, 18, 4, spineRest), M_hairHi, spineRest, bg);
           }
-          // 半扎马尾高束（从发髻向两侧肩背垂落的两束蓬松发流）
-          for (const sx of [-1, 1]) {
+          // 半扎马尾高束（仅 CC；LL 为中分长直发，不扎发）
+          if (!IS_LL) for (const sx of [-1, 1]) {
             const tail = [[sx * 0.012, 1.656, -0.075], [sx * 0.042, 1.612, -0.108], [sx * 0.068, 1.545, -0.122], [sx * 0.086, 1.470, -0.118], [sx * 0.092, 1.395, -0.108], [sx * 0.086, 1.322, -0.098], [sx * 0.078, 1.272, -0.090]];
             const tpts = tail.map(p => [p[0], p[1], Math.min(p[2], bodyBackZ(p[0], p[1]) - 0.020)]);
             addHairMesh(strandGeo(tpts, 0.0095, 0.0024, 20, 8, spineRest), M_hair, spineRest, bg);
           }
+        }
+        // 8g-LL 右侧发夹：白色珍珠双菱叶形发夹（别在右侧太阳穴上方头发上）
+        if (IS_LL) {
+          const M_clipPearl = new THREE.MeshStandardMaterial({ color: 0xfcf8f1, roughness: 0.20, metalness: 0.04, emissive: new THREE.Color(0xd9d1c4), emissiveIntensity: 0.50 });
+          const clip = new THREE.Group(); clip.name = 'llHairClip'; headRest && hg.add(clip);
+          const addBead = (x, y, z, r) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), M_clipPearl); b.position.set(x - headRest.x, y - headRest.y, z - headRest.z); clip.add(b); };
+          const leaves = [{ cy: 1.604, cz: 0.050, ry: 0.026, rz: 0.010, rot: 0.55 }, { cy: 1.584, cz: 0.044, ry: 0.024, rz: 0.009, rot: -0.62 }];
+          for (const lf of leaves) {
+            const cs = Math.cos(lf.rot), sn = Math.sin(lf.rot);
+            for (let k = 0; k < 14; k++) {
+              const a = k / 14 * Math.PI * 2, dy = lf.ry * Math.cos(a), dz = lf.rz * Math.sin(a);
+              addBead(-0.1005 + 0.0025 * Math.sin(a), lf.cy + dy * cs - dz * sn, lf.cz + dy * sn + dz * cs, 0.0029);
+            }
+          }
+          addBead(-0.101, 1.640, 0.058, 0.0034); addBead(-0.102, 1.560, 0.036, 0.0030);
         }
         // 8f 闭眼眼皮（冷白皮 + 睡颜睫毛弧线，盖住大眼贴花）
         rig.lids = new THREE.Group(); rig.lids.name = 'ccLids'; rig.lids.visible = false; headAtt.add(rig.lids);
@@ -7639,8 +7771,17 @@ function buildResident() {
     // 勺子挂在右手掌心：柄端在掌中，勺头沿手指方向伸出（吃饭屈肘时自然朝嘴）；附件组轴向=root 轴向（静止时 +Y 向上、手指 -Y）
     if (handAtt) { spoonGroup.position.set(0.0, -0.052, 0.020); spoonGroup.rotation.set(0.0, 0, 0.12); handAtt.add(spoonGroup); }
 
+    // LL：隐藏 CC 专属衣物与配件（高领上衣/牛仔裤/腰带整组/银链与珠子/十字吊坠；保留后发与她的碗）
+    if (IS_LL) {
+      root.traverse((o) => { if (/^(ccJeans|ccJeansWaist|llSleeves)$/.test(o.name)) o.visible = false; });
+      const bh = rig.bones.Hips && rig.bones.Hips.children.find(c => c.name === 'att_Hips');
+      if (bh) for (const ch of bh.children) ch.visible = false;
+      const spGroups = rig.bones.Spine ? rig.bones.Spine.children.filter(c => c.name === 'att_Spine') : [];
+      for (const bs of spGroups) for (const ch of bs.children) { if (ch !== bowlGroup && ch.name !== 'ccBackHair') ch.visible = false; }
+    }
+
     rig.ready = true;
-    if (rig.lastPose) applyResidentPose(rig.lastPose);
+    if (rig.lastPose) applyPoseOn(rig, rig.lastPose);
   }
 
   let _tries = 0;
@@ -8033,8 +8174,7 @@ function poseForAction(id, t) {
 }
 function poseWalkM(t) { return { mocap: 'walk', t: t * WALK_CLIP_RATE, base: RESIDENT_ZERO, bob: 0 }; }
 
-function applyResidentPose(p) {
-  const r = resident.rig;
+function applyPoseOn(r, p) {
   r.lastPose = p;
   r.root.userData.bob = p.bob || 0;
   if (r.ready && r.applyPose) {
@@ -8043,18 +8183,20 @@ function applyResidentPose(p) {
       r.applyMocap(p.mocap, p.t || 0);
       if (r.headBone) r.headBone.getWorldPosition(r.headWorld);
     } else r.applyPose(p);
-    if (p.blend) applySnapBlend(p.blend.snap, p.blend.k);
+    if (p.blend) applySnapBlendOn(r, p.blend.snap, p.blend.k);
   }
 }
+function applyResidentPose(p) { applyPoseOn(resident.rig, p); }
 const _qSnapTmp = new THREE.Quaternion(), _vSnapTmp = new THREE.Vector3();
-function captureSnap() {
-  const r = resident.rig, B = r.bones, o = { q: {}, hips: null };
+function captureSnapOn(r) {
+  const B = r.bones, o = { q: {}, hips: null };
   for (const nm of CC_BONE_NAMES) { const b = B[nm]; if (b) o.q[nm] = b.quaternion.clone(); }
   if (B.Hips) o.hips = B.Hips.position.clone();
   return o;
 }
-function applySnapBlend(snap, k) {
-  const r = resident.rig, B = r.bones; if (!snap) return;
+function captureSnap() { return captureSnapOn(resident.rig); }
+function applySnapBlendOn(r, snap, k) {
+  const B = r.bones; if (!snap) return;
   for (const nm of CC_BONE_NAMES) {
     const b = B[nm]; if (!b || !snap.q[nm]) continue;
     _qSnapTmp.copy(b.quaternion);
@@ -8062,6 +8204,7 @@ function applySnapBlend(snap, k) {
   }
   if (B.Hips && snap.hips) { _vSnapTmp.copy(B.Hips.position); B.Hips.position.lerpVectors(snap.hips, _vSnapTmp, k); }
 }
+function applySnapBlend(snap, k) { applySnapBlendOn(resident.rig, snap, k); }
 function showResidentProps(id) {
   const P = resident.props;
   P.bowl.visible = id === 'eat';
@@ -8176,6 +8319,9 @@ window.__mood = { add: addMoodlet, get: getMoodState, defs: MOOD_DEFS };
 
 const resident = buildResident();
 scene.add(resident.rig.root);
+const residentLL = buildResident('LL');
+residentLL.rig.root.visible = false;
+scene.add(residentLL.rig.root);
 sim.x = RESIDENT_NODE_W.kitchen_o.x; sim.z = RESIDENT_NODE_W.kitchen_o.z; sim.yaw = 0;
 
 /* ============================================================
@@ -8574,7 +8720,7 @@ function simPick(clientX, clientY) {
   ndc.x = ((clientX - r.left) / r.width) * 2 - 1;
   ndc.y = -((clientY - r.top) / r.height) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
-  if (raycaster.intersectObject(resident.rig.root, true).length) return { type: 'avatar' };
+  if (raycaster.intersectObject(resident.rig.root, true).length || (residentLL.rig.ready && residentLL.rig.root.visible && raycaster.intersectObject(residentLL.rig.root, true).length)) return { type: 'avatar' };
   const hs = raycaster.intersectObjects(residentHots, false);
   if (hs.length) return { type: 'spot', action: hs[0].object.userData.simAction };
   return null;
@@ -9010,6 +9156,7 @@ function updateResident(now) {
       syncResidentTransform();
       updateResidentFx(now);
       syncResidentUI();
+      updateLL(now);
       return;
     }
     const w = Math.min(1, sim.t / st.dur), k = w * w * (3 - 2 * w);
@@ -9047,7 +9194,74 @@ function updateResident(now) {
   syncResidentTransform();
   updateResidentFx(now);
   syncResidentUI();
+  updateLL(now);
 }
+
+/* ============================================================
+   10c. 第二位住户 LL：按参考图定制的黑长直+黑短裙辣妹，
+        与 CC 一起过日常（延后 0.9s 复现 CC 的行走/做饭/吃饭/看电视/睡觉动作，
+        在餐椅、床、沙发、厨房台面旁错位站位，避免重叠）
+   ============================================================ */
+const LL_DELAY = 0.92;          // 秒：跟在 CC 身后约 0.9 秒，动作自然错开
+const _llHist = [];
+const _llInfo = { x: 0, z: 0, yaw: 0, action: null, state: 'idle' };
+const LL_EAT_DX = 1.034;        // 第二张北侧餐椅（6844.5,4114）相对第一张的横向位移
+const LL_SLEEP_DZ = -0.32;      // 床面横向（世界 z）
+const LL_TV_DZ = -0.46;         // 沙发往中间挪一点
+function updateLL(now) {
+  const R = residentLL, rig = R.rig;
+  if (!rig.ready) return;
+  const poseNow = resident.rig.lastPose || poseIdle(0);
+  const actNow = (sim.state === 'settle' && sim.settle) ? sim.settle.action : (sim.action || null);
+  _llHist.push({ t: now, x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch || 0, baseY: sim.baseY || 0, state: sim.state, action: actNow, pose: poseNow });
+  while (_llHist.length > 4 && now - _llHist[0].t > 14000) _llHist.shift();
+  const targetT = now - LL_DELAY * 1000;
+  let target;
+  if (targetT <= _llHist[0].t) {
+    const s0 = _llHist[0];
+    target = { x: s0.x, z: s0.z, yaw: s0.yaw, pitch: s0.pitch, baseY: s0.baseY, state: 'idle', action: null, pose: poseIdle(now * 0.001 + 1.3) };
+  } else {
+    let s0 = _llHist[0], s1 = _llHist[_llHist.length - 1];
+    for (let i = _llHist.length - 1; i > 0; i--) {
+      if (_llHist[i - 1].t <= targetT) { s0 = _llHist[i - 1]; s1 = _llHist[i]; break; }
+    }
+    const span = Math.max(1, s1.t - s0.t), u = Math.max(0, Math.min(1, (targetT - s0.t) / span));
+    let dyaw = s1.yaw - s0.yaw; while (dyaw > Math.PI) dyaw -= Math.PI * 2; while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    const ps = (u < 0.5 ? s0 : s1);
+    target = { x: s0.x + (s1.x - s0.x) * u, z: s0.z + (s1.z - s0.z) * u, yaw: s0.yaw + dyaw * u, pitch: s0.pitch + (s1.pitch - s0.pitch) * u, baseY: s0.baseY + (s1.baseY - s0.baseY) * u, state: ps.state, action: ps.action, pose: ps.pose };
+  }
+  // —— 错位站位：坐/躺类用固定世界平移；做饭/吃饭链用 CC 左侧 0.52m；走动时跟在她身后 0.52m
+  let ox = 0, oz = 0;
+  const act = target.action || '';
+  if (target.state === 'walk') {
+    const lx = 0.0, lz = -0.50;
+    ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
+    oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
+  } else if (act === 'eat') { ox = LL_EAT_DX; oz = 0; }
+  else if (act === 'sleep') { ox = 0; oz = LL_SLEEP_DZ; }
+  else if (act === 'watch_tv') { ox = 0; oz = LL_TV_DZ; }
+  else if (act === 'cook' || act.indexOf('meal_') === 0) {
+    const lx = -0.52, lz = 0.0;
+    ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
+    oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
+  } else {
+    // 空闲：站在 CC 左侧稍靠后一点
+    const lx = 0.42, lz = -0.08;
+    ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
+    oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
+  }
+  applyPoseOn(rig, target.pose);
+  const root = rig.root;
+  root.visible = true;
+  const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(target.pitch || 0));
+  root.position.set(target.x + ox, target.baseY + lift + (root.userData.bob || 0) * CC_SCALE, target.z + oz);
+  root.rotation.set(target.pitch || 0, target.yaw, 0);
+  // 吃饭 / 岛台吃饭时给她也端上碗勺（各自骨骼上独立的一套道具）
+  const showEat = (target.state === 'act') && (act === 'eat' || act === 'meal_island_eat');
+  R.props.bowl.visible = showEat; R.props.spoon.visible = showEat;
+  _llInfo.x = target.x + ox; _llInfo.z = target.z + oz; _llInfo.yaw = target.yaw; _llInfo.action = act; _llInfo.state = target.state;
+}
+window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist;
 
 /* 初始：饱腹最缺 → 先去烧饭做菜（之后按需求自己循环） */
 decideNext();
