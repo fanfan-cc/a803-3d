@@ -213,6 +213,31 @@
   .rneed[data-k="hunger"] .rbar i{ background:linear-gradient(90deg,#9ed7a6,#5fbf86); }
   .rneed[data-k="fun"] .rbar i{ background:linear-gradient(90deg,#8fb8ff,#6f7bff); }
   .rneed b{ width:24px; text-align:right; font-weight:600; font-size:10.5px; flex:none; }
+  /* 情绪：主情绪卡片 + 心情加成小标签（moodlets） */
+  .rmood{ margin-top:9px; padding:8px 9px; border-radius:12px; border:1px solid rgba(20,40,70,.08); background:linear-gradient(135deg, rgba(255,214,150,.34), rgba(255,244,228,.68)); box-shadow:inset 0 1px 0 rgba(255,255,255,.55); transition:background .5s ease, border-color .5s ease; }
+  body.night .rmood{ background:linear-gradient(135deg, rgba(255,180,98,.16), rgba(255,255,255,.045)); border-color:rgba(255,255,255,.09); box-shadow:inset 0 1px 0 rgba(255,255,255,.05); }
+  .rmood-main{ display:flex; align-items:center; gap:8px; }
+  .rmood-face{ width:30px; height:30px; flex:none; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:17px; line-height:1; background:rgba(255,255,255,.8); box-shadow:0 3px 9px rgba(160,100,40,.2); }
+  body.night .rmood-face{ background:rgba(255,255,255,.13); box-shadow:0 3px 9px rgba(0,0,0,.25); }
+  .rmood-txt{ flex:1; min-width:0; }
+  .rmood-txt b{ display:flex; align-items:center; gap:5px; font-size:12px; font-weight:700; color:#4a3722; white-space:nowrap; }
+  body.night .rmood-txt b{ color:#ffe1b8; }
+  .rmood-dot{ width:6px; height:6px; border-radius:50%; background:#ffb04a; flex:none; }
+  .rmood-txt em{ display:block; font-style:normal; font-size:9.5px; color:#8a7862; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  body.night .rmood-txt em{ color:#a99a86; }
+  .rmood-val{ flex:none; text-align:right; line-height:1.05; }
+  .rmood-val b{ display:block; font-size:14px; font-weight:800; color:#b96a25; font-variant-numeric:tabular-nums; }
+  body.night .rmood-val b{ color:#ffb968; }
+  .rmood-val small{ display:block; font-size:8.5px; color:#9c8a75; margin-top:2px; }
+  body.night .rmood-val small{ color:#9d9080; }
+  .rmoodlets{ display:flex; flex-wrap:wrap; gap:4px; margin-top:7px; }
+  .rmoodlets:empty{ display:none; }
+  .rch{ display:inline-flex; align-items:center; gap:3px; padding:2px 6px 2px 5px; border-radius:999px; font-size:9.5px; font-weight:600; white-space:nowrap; border:1px solid rgba(20,40,70,.06); background:rgba(255,255,255,.68); color:#6b563f; }
+  .rch.neg{ background:rgba(255,232,226,.82); border-color:rgba(210,120,100,.16); color:#9b5146; }
+  body.night .rch{ background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.09); color:#d6c6ae; }
+  body.night .rch.neg{ background:rgba(255,120,100,.14); border-color:rgba(255,140,120,.16); color:#ffb3a6; }
+  .rch-more{ align-self:center; font-size:9px; color:#9c8a75; padding:0 2px; }
+  body.night .rch-more{ color:#9d9080; }
   .racts{ display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-top:9px; }
   .racts button{ appearance:none; border:1px solid rgba(20,40,70,.10); background:rgba(255,255,255,.66); color:#3a4048; font:inherit; font-size:11.5px; font-weight:600; padding:6px 0; border-radius:10px; cursor:pointer; transition:background .18s, color .18s, transform .12s, border-color .18s; }
   .racts button:hover{ background:rgba(255,255,255,.95); }
@@ -289,6 +314,17 @@
       <div class="rneed" data-k="energy"><span class="rlab">精力</span><div class="rbar"><i></i></div><b>67</b></div>
       <div class="rneed" data-k="hunger"><span class="rlab">饱腹</span><div class="rbar"><i></i></div><b>33</b></div>
       <div class="rneed" data-k="fun"><span class="rlab">娱乐</span><div class="rbar"><i></i></div><b>100</b></div>
+    </div>
+    <div class="rmood" id="rMood">
+      <div class="rmood-main">
+        <span class="rmood-face" id="rMoodFace">🙂</span>
+        <div class="rmood-txt">
+          <b><i class="rmood-dot" id="rMoodDot"></i><span id="rMoodName">平静</span></b>
+          <em id="rMoodDesc">平平淡淡，一切都刚刚好</em>
+        </div>
+        <span class="rmood-val"><b id="rMoodScore">52</b><small>心情</small></span>
+      </div>
+      <div class="rmoodlets" id="rMoodlets"></div>
     </div>
     <div class="racts" id="rActs">
       <button data-simact="meal">做饭吃饭</button>
@@ -7202,7 +7238,81 @@ const sim = {
   path: [], settle: null,
   needs: { energy: 1, hunger: 2, fun: 0 },   // 缺口 0~3：0=不缺，3=最缺
   thought: '', chain: null,
+  moodlets: [],                              // 情绪加成（做事情留下的临时心情，按秒自然消退；不读取时钟）
 };
+
+/* ---------- 情绪系统：需求缺口 + 最近做事留下的心情加成（moodlets） ---------- */
+const MOOD_DEFS = {
+  energized: { name: '精神焕发', emoji: '🤩', desc: '睡了个好觉，现在精力满满', color: '#ffd15c' },
+  content:   { name: '满足',     emoji: '😋', desc: '吃得饱饱的，心里也暖暖的', color: '#ffa55a' },
+  cozy:      { name: '惬意',     emoji: '🥰', desc: '吃好休息好，正享受宅家的快乐', color: '#ff9d86' },
+  relaxed:   { name: '放松',     emoji: '😌', desc: '追着剧，整个人都松弛下来了', color: '#86b7ff' },
+  proud:     { name: '有成就感', emoji: '😎', desc: '亲手准备的饭，成就感拉满', color: '#b992ff' },
+  happy:     { name: '开心',     emoji: '😊', desc: '状态不错，心情也跟着变好', color: '#ffc05c' },
+  calm:      { name: '平静',     emoji: '🙂', desc: '平平淡淡，一切都刚刚好', color: '#9fb8c9' },
+  bored:     { name: '无聊',     emoji: '🥱', desc: '娱乐值见底了，想找点乐子', color: '#a7a9b4' },
+  tired:     { name: '疲惫',     emoji: '😪', desc: '精力不太够，想去躺一会儿', color: '#8d9cc7' },
+  hungry:    { name: '饥肠辘辘', emoji: '😣', desc: '饱腹值见底了，得赶紧吃点东西', color: '#d99a5b' },
+  irritable: { name: '烦躁',     emoji: '😤', desc: '又饿又累又无聊，情绪快到临界点', color: '#e07a6a' }
+};
+const FOOD_MOODS = [
+  { emoji: '🍕', label: '披萨太香了' },
+  { emoji: '🍚', label: '米饭真香' },
+  { emoji: '🍱', label: '饭菜好满足' },
+  { emoji: '🍗', label: '炸鸡真快乐' }
+];
+const MOOD_SIG_REFRESH = () => { _resUI = ''; };
+function addMoodlet(id, o) {
+  const m = Object.assign({ id, kind: 'pos', emotion: 'happy', weight: 2, dur: 60, emoji: '✨', label: '' }, o);
+  m.left = m.life = m.dur;
+  sim.moodlets = sim.moodlets.filter(x => x.id !== id);
+  sim.moodlets.push(m);
+  MOOD_SIG_REFRESH();
+}
+function tickMoodlets(dt) {
+  if (!sim.moodlets.length) return;
+  let expired = false;
+  for (const m of sim.moodlets) { m.left -= dt; if (m.left <= 0) expired = true; }
+  if (expired) { sim.moodlets = sim.moodlets.filter(m => m.left > 0); MOOD_SIG_REFRESH(); }
+}
+function derivedMoodlets() {
+  const n = sim.needs, out = [];
+  if (n.hunger >= 2) out.push({ id: 'need_hunger', kind: 'neg', emoji: '😣', label: n.hunger >= 3 ? '饿得慌' : '饥肠辘辘', weight: -n.hunger, emotion: 'hungry', derived: true });
+  if (n.energy >= 2) out.push({ id: 'need_energy', kind: 'neg', emoji: '😪', label: n.energy >= 3 ? '困到不行' : '疲惫犯困', weight: -n.energy, emotion: 'tired', derived: true });
+  if (n.fun >= 2) out.push({ id: 'need_fun', kind: 'neg', emoji: '🥱', label: n.fun >= 3 ? '无聊透顶' : '百无聊赖', weight: -n.fun, emotion: 'bored', derived: true });
+  return out;
+}
+function getMoodState() {
+  const n = sim.needs, stored = sim.moodlets.filter(m => m.left > 0), derived = derivedMoodlets();
+  const gapScore = g => g <= 0 ? 8 : g === 1 ? 2 : g === 2 ? -10 : -18;
+  let score = 52 + gapScore(n.energy) + gapScore(n.hunger) + gapScore(n.fun);
+  for (const m of stored) score += m.weight * 7;
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  // 各情绪候选分：近期正面加成 vs 当前需求缺口；同分时正面优先
+  const cand = {};
+  for (const m of stored) if (m.kind === 'pos') cand[m.emotion] = (cand[m.emotion] || 0) + m.weight;
+  let negTotal = 0;
+  for (const m of derived) { cand[m.emotion] = Math.max(cand[m.emotion] || 0, -m.weight); negTotal += -m.weight; }
+  const posStored = stored.filter(m => m.kind === 'pos');
+  const posW = posStored.reduce((s, m) => s + m.weight, 0);
+  // 烦躁：同时缺两样以上；刚做完开心的事（有正面加成）时会被冲淡，不轻易压过“放松 / 满足”
+  if (derived.length >= 2) cand.irritable = Math.max(cand.irritable || 0, negTotal + 0.5 - posW * 1.5);
+  if (posStored.length >= 2 && derived.length === 0) {
+    cand.cozy = Math.max(cand.cozy || 0, posW + 0.5);
+  }
+  let bestId = null, bestScore = 0.001;
+  for (const id of ['cozy', 'energized', 'content', 'relaxed', 'proud', 'happy', 'irritable', 'hungry', 'tired', 'bored']) {
+    const s = cand[id] || 0;
+    if (s > bestScore + 1e-6) { bestScore = s; bestId = id; }
+  }
+  if (!bestId) bestId = score >= 64 ? 'happy' : 'calm';
+  // 面板小标签：近期正面加成在前，需求缺口在后，最多显示 4 个
+  const chips = stored.map(m => ({ id: m.id, kind: m.kind, emoji: m.emoji, label: m.label, left: m.left }))
+    .concat(derived.map(m => ({ id: m.id, kind: m.kind, emoji: m.emoji, label: m.label, derived: true })));
+  const shown = chips.slice(0, 4), extra = Math.max(0, chips.length - shown.length);
+  return { id: bestId, def: MOOD_DEFS[bestId], score, chips: shown, extra };
+}
+window.__mood = { add: addMoodlet, get: getMoodState, defs: MOOD_DEFS };
 
 const resident = buildResident();
 scene.add(resident.rig.root);
@@ -7556,6 +7666,13 @@ const residentEl = document.getElementById('residentPanel');
 const rStateEl = document.getElementById('rState');
 const rSubEl = document.getElementById('rSub');
 const rNeedsEl = document.getElementById('rNeeds');
+const rMoodEl = document.getElementById('rMood');
+const rMoodFace = document.getElementById('rMoodFace');
+const rMoodName = document.getElementById('rMoodName');
+const rMoodDesc = document.getElementById('rMoodDesc');
+const rMoodScore = document.getElementById('rMoodScore');
+const rMoodDot = document.getElementById('rMoodDot');
+const rMoodletsEl = document.getElementById('rMoodlets');
 const rActsEl = document.getElementById('rActs');
 const rAutoBtn = document.getElementById('rAutoBtn');
 const rStopBtn = document.getElementById('rStopBtn');
@@ -7790,6 +7907,16 @@ function finishAction() {
   const id = sim.action, act = RESIDENT_ACTIONS[id];
   hideResidentProps();
   if (act.need) settleNeeds(act.need);
+  // 情绪加成：每件事做完留下一条临时心情，随时间自然消退
+  if (id === 'sleep') addMoodlet('sleep', { emoji: '😴', label: '睡了个好觉', weight: 3, emotion: 'energized', dur: 75 });
+  else if (id === 'watch_tv') addMoodlet('tv', { emoji: '📺', label: '追剧放松', weight: 2, emotion: 'relaxed', dur: 60 });
+  else if (id === 'cook') addMoodlet('cook', { emoji: '🍳', label: '下厨的成就感', weight: 2, emotion: 'proud', dur: 55 });
+  else if (id === 'eat') addMoodlet('eat', { emoji: '🍽️', label: '吃饱喝足', weight: 2, emotion: 'content', dur: 70 });
+  else if (id === 'meal_stove' || id === 'meal_oven') addMoodlet('meal_cook', { emoji: '😎', label: '亲手准备一餐', weight: 2, emotion: 'proud', dur: 60 });
+  else if (id === 'meal_island_eat') {
+    const fm = FOOD_MOODS[meal.foodIdx] || FOOD_MOODS[0];
+    addMoodlet('meal_food', { emoji: fm.emoji, label: fm.label, weight: 3, emotion: 'content', dur: 85 });
+  } else if (id === 'meal_dish') addMoodlet('meal_dish', { emoji: '🧽', label: '收拾得干干净净', weight: 1, emotion: 'happy', dur: 45 });
   // —— 做饭动作链：还有下一步就接着走 ——
   if (sim.chain && sim.chain.length) {
     if (id === 'meal_stove') meal.panDirty = true;
@@ -7920,7 +8047,9 @@ let _resUI = '';
 function syncResidentUI() {
   const rawAct = (sim.state === 'walk' || sim.state === 'act') ? sim.action : (sim.state === 'settle' && sim.settle ? sim.settle.action : null);
   const actId = (rawAct && rawAct.indexOf('meal_') === 0) ? 'meal' : rawAct;
-  const sig = [sim.state, rawAct, sim.thought, sim.auto ? 1 : 0, sim.needs.energy, sim.needs.hunger, sim.needs.fun, sim.settle ? sim.settle.dir : ''].join('|');
+  const mood = getMoodState();
+  const moodSig = [mood.id, mood.score, mood.chips.map(c => c.id + ':' + c.label).join(','), mood.extra].join(':');
+  const sig = [sim.state, rawAct, sim.thought, sim.auto ? 1 : 0, sim.needs.energy, sim.needs.hunger, sim.needs.fun, sim.settle ? sim.settle.dir : '', moodSig].join('|');
   if (sig === _resUI) return;
   _resUI = sig;
   rNeedsEl.querySelectorAll('.rneed').forEach(row => {
@@ -7928,6 +8057,16 @@ function syncResidentUI() {
     row.querySelector('i').style.width = v + '%';
     row.querySelector('b').textContent = v;
   });
+  rMoodEl.dataset.mood = mood.id;
+  rMoodFace.textContent = mood.def.emoji;
+  rMoodName.textContent = mood.def.name;
+  rMoodDesc.textContent = mood.def.desc;
+  rMoodScore.textContent = mood.score;
+  rMoodDot.style.background = mood.def.color;
+  rMoodEl.style.borderColor = mood.def.color + '44';
+  const chipsHtml = mood.chips.map(c => `<span class="rch ${c.kind === 'neg' ? 'neg' : 'pos'}"><span>${c.emoji}</span>${c.label}</span>`).join('')
+    + (mood.extra > 0 ? `<span class="rch-more">+${mood.extra}</span>` : '');
+  if (rMoodletsEl._h !== chipsHtml) { rMoodletsEl.innerHTML = chipsHtml; rMoodletsEl._h = chipsHtml; }
   let tag;
   if (sim.state === 'walk') tag = '走动中';
   else if (sim.state === 'act') tag = RESIDENT_ACTIONS[sim.action].doing;
@@ -7945,6 +8084,7 @@ function updateResident(now) {
   if (!_resLast) _resLast = now;
   const dt = Math.min(0.05, Math.max(0.001, (now - _resLast) / 1000)); _resLast = now;
   updateBedThrowPress(dt);
+  tickMoodlets(dt);
   if (sim.state === 'idle') {
     sim.t += dt;
     applyResidentPose(poseIdle(sim.t));
@@ -8099,7 +8239,7 @@ function mealJump(foodIdx, branch, id, t) {
 window.__sim = sim;
 window.__cc = resident.rig;
 window.__residentSpots = RESIDENT_SPOTS;
-window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, setChairSlide: setDiningChairSlide, eatChoreo, poseStretch, poseEatChairHold, bedThrowPress: { apply: applyBedThrowPress, fx: BED_THROW_FX }, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
+window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, setChairSlide: setDiningChairSlide, eatChoreo, poseStretch, poseEatChairHold, bedThrowPress: { apply: applyBedThrowPress, fx: BED_THROW_FX }, mood: { get: getMoodState, add: addMoodlet }, syncUI: syncResidentUI, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
 
 let first = true;
 function tick(now) {
