@@ -6519,11 +6519,16 @@ const RESIDENT_SPOTS = {
     label: '洗碗机', stand: { x: 5530, y: 4466, yaw: -Math.PI / 2 },        // 洗碗机（朝西）
     pose: { x: 5530, y: 4466, yaw: -Math.PI / 2, rootY: 0 },
   },
+  chat: {
+    // 和 LL 面对面聊天：站在客厅沙发前的地毯边空地上（sofa_n 一带），CC 在西侧朝东，LL 在东侧朝西（相距 0.62m）
+    label: '客厅聊天', stand: { x: 7193.6, y: 3650, yaw: Math.PI / 2 },
+    pose: { x: 7193.6, y: 3650, yaw: Math.PI / 2, rootY: 0 },
+  },
 };
 const RESIDENT_STAND_NODE = {
   cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_stand',
   meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
-  meal_island_eat: 'island_stand', meal_dish: 'dish_stand',
+  meal_island_eat: 'island_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
 };
 
 /* ---- 四个动作 ---- */
@@ -6540,6 +6545,14 @@ const RESIDENT_ACTIONS = {
   meal_take:       { name: '装盘',     dur: 2.6, need: null,    thought: '菜好了，装盘端走',               doing: '装盘中' },
   meal_island_eat: { name: '岛台吃饭', dur: 6.2, need: null,    thought: '端到岛台，开吃',                 doing: '在岛台吃饭中' },
   meal_dish:       { name: '洗碗收拾', dur: 6.6, need: 'hunger', thought: '吃完了，把碗筷拿去洗碗机洗掉',   doing: '洗碗收拾中' },
+  /* —— 双人互动（偶尔随机触发）：一起聊天 / 一起看电视 / 一起吃饭，过程中随机做开心手势 —— */
+  chat:            { name: '一起聊天', dur: 9.0, need: null,    thought: '去找LL聊会儿天',                 doing: '和LL聊天中' },
+};
+/* 互动动作的随机时长与文案（在 updateResident 中用 interact.dur 覆盖默认 dur） */
+const INTERACT_DEFS = {
+  chat:     { action: 'chat',     label: '一起聊天',   tag: '和LL聊天中',     dur: [8.0, 10.8], thoughts: ['去找LL聊会儿天', '和LL说说悄悄话', '拉着LL聊聊天'] },
+  watch_tv: { action: 'watch_tv', label: '一起看电视', tag: '和LL一起看电视', dur: [8.5, 11.5], thoughts: ['叫上LL一起看电视', '和LL窝在沙发追剧', '和LL一起看会儿电视'] },
+  eat:      { action: 'eat',      label: '一起吃饭',   tag: '和LL一起吃饭',   dur: [8.5, 11.2], thoughts: ['今天和LL一起吃饭', '叫上LL一起吃点东西', '和LL一起坐下吃饭'] },
 };
 const RESIDENT_NEED_KEYS = ['energy', 'hunger', 'fun'];
 const RESIDENT_NEED_NAMES = { energy: '精力', hunger: '饱腹', fun: '娱乐' };
@@ -6565,9 +6578,11 @@ const RESIDENT_NODES = {
   dish_stand:   [5550, 4466],
   island_nw:    [5760, 4020],
   island_stand: [6012, 4105],
+  chat_stand:   [7193.6, 3650],
 };
 const RESIDENT_EDGES = [
   ['living_n', 'hall_mouth'], ['living_n', 'dining_stand'], ['living_n', 'sofa_n'],
+  ['sofa_n', 'chat_stand'],
   ['hall_mouth', 'corridor'], ['hall_mouth', 'dining_stand'], ['hall_mouth', 'sofa_stand'],
   ['dining_stand', 'sofa_n'],
   ['sofa_n', 'sofa_stand'], ['sofa_n', 'sofa_e'],
@@ -7822,6 +7837,27 @@ function poseIdle(t) {
     kneeL: 0.02, kneeR: 0.02, bob: 0.004 * br };
 }
 
+function poseChatBase(t, who) {
+  // 站着面对面聊天：身体轻轻晃动、点头、换重心，偶尔抬手比划，像在说话/倾听
+  const ph = who === 'll' ? 1.7 : 0, br = Math.sin(t * 1.9 + ph);
+  const talk = Math.sin(t * 3.1 + ph);              // 说话时的点头节奏
+  const hand = 0.5 + 0.5 * Math.sin(t * 1.3 + ph * 1.4);   // 0~1 慢慢抬手比划
+  if (who === 'll') {
+    return { spineX: 0.02 + 0.018 * br, spineY: 0.10 * Math.sin(t * 0.8 + ph), spineZ: 0.045 * Math.sin(t * 0.95 + ph),
+      headX: 0.02 + 0.055 * talk, headY: 0.14 * Math.sin(t * 1.15 + ph), headZ: 0.065 * Math.sin(t * 1.6 + ph),
+      hipL: -0.03, hipR: 0.02, hipLz: 0.04, hipRz: -0.05, kneeL: 0.04 + 0.02 * br, kneeR: 0.03,
+      armLx: -0.08 - 0.16 * hand * (0.4 + 0.6 * Math.max(0, talk)), armLz: -0.27, elbowL: -0.32 - 0.42 * hand,
+      armRx: -0.05 + 0.02 * br, armRz: 0.28, elbowR: -0.25 - 0.05 * br,
+      bob: 0.006 * br };
+  }
+  return { spineX: 0.02 + 0.018 * br, spineY: 0.10 * Math.sin(t * 0.82 + ph), spineZ: 0.045 * Math.sin(t * 0.9 + ph),
+    headX: 0.02 + 0.055 * talk, headY: 0.14 * Math.sin(t * 1.2 + ph), headZ: 0.065 * Math.sin(t * 1.55 + ph),
+    hipL: -0.02, hipR: 0.03, hipLz: 0.05, hipRz: -0.04, kneeL: 0.03, kneeR: 0.04 + 0.02 * br,
+    armLx: -0.05 + 0.02 * br, armLz: -0.28, elbowL: -0.25 - 0.05 * br,
+    armRx: -0.08 - 0.16 * hand * (0.4 + 0.6 * Math.max(0, -talk)), armRz: 0.27, elbowR: -0.32 - 0.42 * hand,
+    bob: 0.006 * br };
+}
+
 function poseWalk(t) {
   // 高跟鞋步态：脚跟着地→脚尖蹬离；摆腿时屈膝抬脚（脚背回勾），后蹬时脚尖下压；
   // 修正了原先双脚一直绷脚尖、膝盖弯得别扭的问题，步幅/手臂摆动也收敛了一些
@@ -8169,6 +8205,7 @@ function poseForAction(id, t) {
   if (id === 'eat') return { mocap: 'eat', t: t, base: MOCAP_EAT_BASE, bob: 0 };
   if (id === 'watch_tv') return poseWatch(t);
   if (id === 'sleep') return poseSleep(t);
+  if (id === 'chat') return poseChatBase(t, 0);
   return RESIDENT_ZERO;
 }
 function poseWalkM(t) { return { mocap: 'walk', t: t * WALK_CLIP_RATE, base: RESIDENT_ZERO, bob: 0 }; }
@@ -8747,6 +8784,7 @@ function snapToStand(id) {
 }
 
 function startAction(id, fromChain) {
+  if (interact.active && !interact._starting) endInteraction(true);
   if (id === 'meal') { startMealChain(); return; }
   const act = RESIDENT_ACTIONS[id]; if (!act) return;
   if (!fromChain) { sim.chain = null; resetMeal(); }
@@ -8911,9 +8949,15 @@ function settleNeeds(done) {
 function finishAction() {
   const id = sim.action, act = RESIDENT_ACTIONS[id];
   hideResidentProps();
+  const wasInter = interact.active && interact.action === id, itype = wasInter ? interact.type : null;
   if (act.need) settleNeeds(act.need);
   // 情绪加成：每件事做完留下一条临时心情，随时间自然消退
-  if (id === 'sleep') addMoodlet('sleep', { emoji: '😴', label: '睡了个好觉', weight: 3, emotion: 'energized', dur: 75 });
+  if (wasInter) {
+    if (itype === 'chat') addMoodlet('interact_chat', { emoji: '💬', label: '和LL聊得好开心', weight: 3, emotion: 'happy', dur: 70 });
+    else if (itype === 'watch_tv') addMoodlet('tv', { emoji: '📺', label: '和LL一起追剧', weight: 3, emotion: 'relaxed', dur: 65 });
+    else addMoodlet('eat', { emoji: '🍽️', label: '和LL一起吃饭真香', weight: 3, emotion: 'content', dur: 75 });
+    endInteraction(false);
+  } else if (id === 'sleep') addMoodlet('sleep', { emoji: '😴', label: '睡了个好觉', weight: 3, emotion: 'energized', dur: 75 });
   else if (id === 'watch_tv') addMoodlet('tv', { emoji: '📺', label: '追剧放松', weight: 2, emotion: 'relaxed', dur: 60 });
   else if (id === 'cook') addMoodlet('cook', { emoji: '🍳', label: '下厨的成就感', weight: 2, emotion: 'proud', dur: 55 });
   else if (id === 'eat') addMoodlet('eat', { emoji: '🍽️', label: '吃饱喝足', weight: 2, emotion: 'content', dur: 70 });
@@ -8954,6 +8998,11 @@ function finishAction() {
 }
 
 function decideNext() {
+  // 偶发的双人互动：每次自动决策时累计一次，满足随机冷却 + 至少做过 1~2 件事后按概率触发
+  if (sim.auto && !interact.active) {
+    interact.actsSince++;
+    if (tryStartInteraction()) return;
+  }
   const n = sim.needs;
   if (Math.max(n.energy, n.hunger, n.fun) <= 0) {
     sim.state = 'idle'; sim.action = null; sim.t = 0; sim.thought = '什么都不缺，发会儿呆';
@@ -8968,11 +9017,13 @@ function decideNext() {
 
 function setAuto(on) {
   sim.auto = !!on;
+  if (!sim.auto) endInteraction(true);
   if (sim.auto && sim.state === 'idle') decideNext();
   syncResidentUI();
 }
 
 function stopSim() {
+  endInteraction(true);
   sim.auto = false;
   sim.chain = null;
   sim.path = [];
@@ -9074,7 +9125,7 @@ function syncResidentUI() {
   if (rMoodletsEl._h !== chipsHtml) { rMoodletsEl.innerHTML = chipsHtml; rMoodletsEl._h = chipsHtml; }
   let tag;
   if (sim.state === 'walk') tag = '走动中';
-  else if (sim.state === 'act') tag = RESIDENT_ACTIONS[sim.action].doing;
+  else if (sim.state === 'act') tag = (interact.active && sim.action === interact.action && interact.tag) ? interact.tag : RESIDENT_ACTIONS[sim.action].doing;
   else if (sim.state === 'settle' && sim.settle) tag = (sim.settle.dir === 'down' ? '准备' + RESIDENT_ACTIONS[sim.settle.action].name : '起身');
   else tag = sim.auto ? '空闲' : '待命';
   rStateEl.textContent = tag;
@@ -9084,12 +9135,314 @@ function syncResidentUI() {
   rAutoBtn.setAttribute('aria-checked', sim.auto ? 'true' : 'false');
 }
 
+/* ============================================================
+   10d. 双人互动系统：CC 和 LL 偶尔一起去聊天 / 看电视 / 吃饭，
+        频率随机、对象随机，互动过程中随机做开心手势并冒出气泡/表情
+   ============================================================ */
+const INTERACT_POOL = {
+  chat: ['wave', 'cheer', 'clap', 'heart', 'laugh', 'dance'],
+  watch_tv: ['cheer', 'clap', 'laugh', 'heart', 'wave'],
+  eat: ['wave', 'heart', 'laugh', 'cheer', 'clap'],
+};
+const INTERACT_EMOJI = { wave: '👋', cheer: '🎉', clap: '👏', heart: '❤️', laugh: '😄', dance: '🎵', highfive: '🙌' };
+const CHAT_PHRASES = ['今天好开心～', '哈哈哈', '真的吗？', '太好啦！', '嘿嘿～', '好看！', '太可爱了', '好呀好呀'];
+const INTERACT_CHAT_LL = { x: X(7350) + 0.31, z: Z(3650), yaw: -Math.PI / 2 };   // LL 在东侧朝西，与 CC 面对面
+const interact = {
+  active: false, type: null, action: null, dur: 9, clock: 0, thought: '', tag: '',
+  ccSched: [], llSched: [], fxEvents: [],
+  readyAt: 0, minActs: 1, actsSince: 0, lastType: null, lastEndAt: 0, seq: 0,
+  chance: 0.62, baseGapMs: 12000 + Math.random() * 8000,
+  _starting: false, _ccG: null, _llG: null,
+};
+interact.readyAt = performance.now() + 20000;   // 刚进场景先过正常日常，约 20 秒后才开始有可能触发互动
+
+function randPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function pickInteractType() {
+  let list = [['chat', 0.38], ['watch_tv', 0.31], ['eat', 0.31]];
+  if (interact.lastType && Math.random() < 0.78) list = list.filter(x => x[0] !== interact.lastType);
+  let r = Math.random() * list.reduce((s, x) => s + x[1], 0);
+  for (const [k, w] of list) { r -= w; if (r <= 0) return k; }
+  return list[0][0];
+}
+function activeGesture(sched, clock) {
+  if (!sched) return null;
+  for (const e of sched) if (clock >= e.start && clock < e.start + e.dur) return { id: e.id, gt: clock - e.start, dur: e.dur, who: e.who, start: e.start };
+  return null;
+}
+function buildInteractSchedules(type, dur) {
+  const pool = INTERACT_POOL[type].slice();
+  const cc = [], ll = [];
+  const sharedId = type === 'chat' ? 'highfive' : (Math.random() < 0.55 ? 'cheer' : 'clap');
+  let sStart = type === 'chat' ? 2.7 + Math.random() * 0.9 : 2.1 + Math.random() * 0.9;
+  const sDur = sharedId === 'highfive' ? 1.45 : 1.75;
+  if (sStart + sDur > dur - 1.0) sStart = Math.max(1.8, dur - 1.0 - sDur);
+  const fill = (arr, t0, t1, who) => {
+    let cur = t0;
+    while (cur < t1 - 0.9) {
+      const st = cur + 0.20 + Math.random() * 0.45;
+      const d = 1.35 + Math.random() * 0.85;
+      if (st + d > t1) break;
+      const prevId = arr.length ? arr[arr.length - 1].id : null;
+      let choices = pool.filter(x => x !== prevId); if (!choices.length) choices = pool;
+      arr.push({ id: randPick(choices), start: st, dur: d, who: who });
+      cur = st + d;
+    }
+  };
+  fill(cc, 0.45, sStart - 0.15, 'cc');
+  fill(ll, 1.10, sStart - 0.15, 'll');
+  cc.push({ id: sharedId, start: sStart, dur: sDur, who: 'cc', shared: true });
+  ll.push({ id: sharedId, start: sStart, dur: sDur, who: 'll', shared: true });
+  fill(cc, sStart + sDur + 0.35, dur - 0.45, 'cc');
+  fill(ll, Math.max(1.10, sStart + sDur + 0.35), dur - 0.35, 'll');
+  cc.sort((a, b) => a.start - b.start); ll.sort((a, b) => a.start - b.start);
+  interact.ccSched = cc; interact.llSched = ll;
+  // —— 视觉小气泡 / 表情事件（跟着互动时钟走，暂停/快进一致） ——
+  const fx = [];
+  for (const e of cc) fx.push({ t: e.start + 0.12, kind: 'emoji', key: INTERACT_EMOJI[e.id] || '✨', who: 'cc', dur: 1.25, fired: false });
+  for (const e of ll) fx.push({ t: e.start + 0.08, kind: 'emoji', key: INTERACT_EMOJI[e.id] || '✨', who: 'll', dur: 1.25, fired: false });
+  if (type === 'chat') {
+    let bt = 0.62, who = 'cc';
+    while (bt < dur - 1.05) {
+      if (!(who === 'll' && bt < 1.05)) fx.push({ t: bt, kind: 'bubble', key: randPick(CHAT_PHRASES), who: who, dur: 1.72, fired: false });
+      bt += 1.05 + Math.random() * 0.50;
+      who = who === 'cc' ? 'll' : 'cc';
+    }
+  } else {
+    const icons = type === 'watch_tv' ? ['😄', '✨', '😆'] : ['😋', '❤️', '✨'];
+    for (let k = 0; k < 2; k++) {
+      fx.push({ t: 0.95 + Math.random() * Math.max(0.5, dur - 2.4), kind: 'emoji', key: randPick(icons), who: Math.random() < 0.5 ? 'cc' : 'll', dur: 1.3, fired: false });
+    }
+  }
+  interact.fxEvents = fx.sort((a, b) => a.t - b.t);
+}
+
+/* —— 开心手势姿态叠加：在基础姿态上平滑混入手臂/头/身体动作 —— */
+function poseApplyGesture(base, g, who, clock) {
+  if (!g) return base;
+  const fadeIn = 0.26, fadeOut = 0.30;
+  const k = smoothStep01(Math.min(1, g.gt / fadeIn)) * (1 - smoothStep01(Math.max(0, Math.min(1, (g.gt - (g.dur - fadeOut)) / fadeOut))));
+  if (k <= 0.001) return base;
+  const o = Object.assign({}, RESIDENT_ZERO, base);
+  const t = g.gt + (g.start || 0) * 1.3, ph = (g.start || 0) * 1.7 + (who === 'll' ? 1.1 : 0);
+  const set = (key, val) => {
+    const cur = (o[key] !== undefined) ? o[key] : RESIDENT_ZERO[key];
+    o[key] = cur + (val - cur) * k;
+  };
+  const baseOf = (key) => (base && base[key] !== undefined) ? base[key] : RESIDENT_ZERO[key];
+  if (g.id === 'wave') {
+    const sw = Math.sin(t * 7.2 + ph);
+    const arm = who === 'll' ? 'L' : 'R';
+    if (arm === 'R') {
+      set('armRx', 2.16 + 0.05 * sw); set('armRz', 0.34 + 0.34 * sw); set('elbowR', 0.22 + 0.30 * sw);
+    } else {
+      set('armLx', 2.16 + 0.05 * sw); set('armLz', 0.34 + 0.34 * sw); set('elbowL', 0.22 + 0.30 * sw);
+    }
+    set('spineX', 0.02 + 0.02 * Math.sin(t * 2.1)); set('spineZ', 0.06 * sw);
+    set('headX', -0.02); set('headY', who === 'cc' ? 0.14 : -0.14); set('headZ', 0.10 * sw);
+    set('bob', 0.016 * Math.abs(Math.sin(t * 6.0)));
+  } else if (g.id === 'cheer') {
+    const sw = Math.sin(t * 6.4 + ph), sw2 = Math.cos(t * 6.4 + ph);
+    set('armLx', 2.22 + 0.13 * sw); set('armRx', 2.22 - 0.13 * sw);
+    set('armLz', -0.26 - 0.16 * sw2); set('armRz', 0.26 + 0.16 * sw2);
+    set('elbowL', 0.22 + 0.18 * sw); set('elbowR', 0.22 - 0.18 * sw);
+    set('spineX', -0.04); set('spineZ', 0.07 * sw); set('headX', -0.10); set('headZ', 0.07 * sw);
+    set('bob', 0.035 * Math.abs(sw));
+  } else if (g.id === 'clap') {
+    // 拍手：两臂前抬、双手在胸前中线合拢再分开（ux 0=张开 1=合拢）
+    const ux = 0.5 + 0.5 * Math.sin(t * 11 + ph);
+    set('armLx', 0.70 + 0.20 * ux); set('armLz', -0.10 + 0.60 * ux); set('elbowL', 1.70 + 0.10 * ux);
+    set('armRx', 0.50 - 0.40 * ux); set('armRz', -1.20 - 0.80 * ux); set('elbowR', 1.45);
+    set('spineX', 0.03 + 0.03 * ux); set('headX', 0.05); set('headZ', 0.05 * (0.5 - ux));
+    set('bob', 0.012 * ux);
+  } else if (g.id === 'heart') {
+    // 比心：双手在胸前合拢托心，歪头轻晃
+    const sw = Math.sin(t * 3.0 + ph);
+    set('armLx', 0.95 + 0.02 * sw); set('armLz', 0.50 + 0.04 * sw); set('elbowL', 1.85 + 0.04 * sw);
+    set('armRx', 0.12); set('armRz', -1.95 - 0.04 * sw); set('elbowR', 1.50 - 0.04 * sw);
+    set('headX', 0.12); set('headZ', 0.16 + 0.04 * sw); set('spineZ', 0.07 * sw);
+    set('bob', 0.018 * Math.abs(Math.sin(t * 3.0 + ph)));
+  } else if (g.id === 'laugh') {
+    // 大笑：左手捂在腹前、右手抬到脸旁，身体后仰发颤
+    const sh = Math.sin(t * 8.2 + ph), sh2 = Math.sin(t * 8.2 + ph + 0.8);
+    set('spineX', -0.14 + 0.06 * sh); set('spineZ', 0.04 * sh2);
+    set('headX', -0.18 + 0.08 * sh); set('headZ', 0.08 * sh2); set('headY', 0.06 * sh);
+    set('armRx', -1.02 + 0.05 * sh); set('armRz', 0.28); set('elbowR', -1.42 - 0.10 * sh);
+    set('armLx', 0.20 + 0.03 * sh2); set('armLz', 0.70); set('elbowL', 1.45 + 0.05 * sh2);
+    set('bob', 0.024 * Math.abs(sh));
+  } else if (g.id === 'dance') {
+    const sw = Math.sin(t * 5.0 + ph), sw2 = Math.sin(t * 2.5 + ph);
+    set('spineZ', 0.16 * sw); set('spineY', 0.10 * sw2); set('spineX', 0.02 + 0.03 * Math.abs(sw));
+    set('headZ', 0.12 * sw); set('headY', 0.10 * sw2); set('headX', -0.02);
+    set('hipLz', baseOf('hipLz') + 0.05 * sw); set('hipRz', baseOf('hipRz') - 0.05 * sw);
+    set('armLx', 1.70 + 0.38 * sw); set('armRx', 1.70 - 0.38 * sw);
+    set('armLz', -0.42); set('armRz', 0.42);
+    set('elbowL', 0.62 + 0.22 * sw); set('elbowR', 0.62 - 0.22 * sw);
+    set('bob', 0.030 * Math.abs(sw));
+  } else if (g.id === 'highfive') {
+    // 击掌：两人同时把右手向前伸到中间，轻轻一碰（同款前伸手臂）
+    const hi = 0.5 + 0.5 * Math.sin(t * 8.5 + ph * 0.5);
+    set('armRx', 1.08 + 0.08 * hi); set('armRz', -1.20); set('elbowR', 0.02 + 0.20 * hi);
+    set('spineX', 0.02 + 0.03 * hi); set('headX', 0.03); set('headZ', 0.04); set('bob', 0.020 * hi);
+  }
+  return o;
+}
+function interactPose(who, action, baseT) {
+  let base;
+  if (action === 'chat') base = poseChatBase(baseT + (who === 'll' ? 0.8 : 0), who);
+  else if (action === 'watch_tv') base = poseWatch(baseT + (who === 'll' ? 0.6 : 0.2));
+  else base = poseEat(baseT + (who === 'll' ? 0.5 : 0.1));
+  const sched = who === 'll' ? interact.llSched : interact.ccSched;
+  const g = activeGesture(sched, interact.clock);
+  if (who === 'll') interact._llG = g; else interact._ccG = g;
+  return g ? poseApplyGesture(base, g, who, interact.clock) : base;
+}
+
+/* —— 互动小气泡 / 表情粒子（画布贴图 Sprite，始终朝镜头） —— */
+const interactFx = { ready: false, pool: [], emojiTex: {}, bubbleTex: {}, next: 0 };
+function getEmojiTex(icon) {
+  if (interactFx.emojiTex[icon]) return interactFx.emojiTex[icon];
+  const t = makeSimTex(128, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.font = '88px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = 'rgba(60,20,30,0.20)'; g.shadowBlur = 8;
+    g.fillText(icon, w / 2, h / 2 + 4);
+  });
+  interactFx.emojiTex[icon] = t; return t;
+}
+function getBubbleTex(text) {
+  if (interactFx.bubbleTex[text]) return interactFx.bubbleTex[text];
+  const t = makeSimTex(320, 192, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const bx = 12, by = 10, bw = w - 24, bh = 128, r = 34;
+    g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#ff8ea2';
+    // 小尾巴
+    g.beginPath(); g.moveTo(w * 0.34, by + bh - 8); g.lineTo(w * 0.28, h - 12); g.lineTo(w * 0.52, by + bh - 8); g.closePath();
+    g.fillStyle = 'rgba(255,250,247,0.97)'; g.fill(); g.stroke();
+    g.beginPath(); g.roundRect(bx, by, bw, bh, r); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,250,247,0.97)'; g.fillRect(w * 0.35, by + bh - 10, w * 0.16, 10);
+    g.fillStyle = '#5a3941';
+    let fs = 46; g.font = '700 ' + fs + 'px "Microsoft YaHei","PingFang SC",sans-serif';
+    while (g.measureText(text).width > bw - 38 && fs > 26) { fs -= 2; g.font = '700 ' + fs + 'px "Microsoft YaHei","PingFang SC",sans-serif'; }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, by + bh / 2 + 4);
+  });
+  interactFx.bubbleTex[text] = t; return t;
+}
+function initInteractFx() {
+  if (interactFx.ready) return;
+  for (let i = 0; i < 14; i++) {
+    const mat = new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
+    const sp = new THREE.Sprite(mat); sp.visible = false; sp.renderOrder = 1300; scene.add(sp);
+    interactFx.pool.push({ sp, mat, age: 0, dur: 0, who: 'cc', kind: 'emoji' });
+  }
+  interactFx.ready = true;
+}
+function spawnInteractFx(kind, key, who, dur) {
+  initInteractFx();
+  let slot = interactFx.pool.find(p => !p.sp.visible);
+  if (!slot) slot = interactFx.pool[interactFx.next++ % interactFx.pool.length];
+  slot.age = 0; slot.dur = dur || 1.5; slot.who = who; slot.kind = kind;
+  slot.mat.map = kind === 'bubble' ? getBubbleTex(key) : getEmojiTex(key);
+  slot.mat.opacity = 0; slot.mat.needsUpdate = true;
+  slot.sp.visible = true; slot.sp.position.set(0, -50, 0);
+  slot.sp.scale.set(kind === 'bubble' ? 0.58 : 0.26, kind === 'bubble' ? 0.348 : 0.26, 1);
+}
+function clearInteractFx() {
+  if (!interactFx.ready) return;
+  for (const p of interactFx.pool) { p.sp.visible = false; p.age = 0; p.dur = 0; }
+}
+const _fxHeadCC = new THREE.Vector3(), _fxHeadLL = new THREE.Vector3();
+function updateInteractFx(dt) {
+  if (!interactFx.ready) {
+    if (interact.active && sim.state === 'act' && sim.action === interact.action && interact.fxEvents.some(ev => !ev.fired && interact.clock >= ev.t)) initInteractFx();
+    else return;
+  }
+  if (interactFx.ready) {
+    if (interact.active && sim.state === 'act' && sim.action === interact.action) {
+      for (const ev of interact.fxEvents) {
+        if (!ev.fired && interact.clock >= ev.t) {
+          ev.fired = true;
+          if (interact.clock - ev.t < 0.75 && !(ev.who === 'll' && interact.clock < 1.02)) spawnInteractFx(ev.kind, ev.key, ev.who, ev.dur);
+        }
+      }
+    }
+    let gotCC = false, gotLL = false;
+    for (const p of interactFx.pool) {
+      if (!p.sp.visible) continue;
+      p.age += dt;
+      if (p.age >= p.dur) { p.sp.visible = false; continue; }
+      const rig = p.who === 'll' ? residentLL.rig : resident.rig;
+      if (!rig.ready || !rig.root.visible) { p.sp.visible = false; continue; }
+      let hp;
+      if (p.who === 'll') {
+        if (!gotLL) { rig.root.updateMatrixWorld(true); if (rig.headBone) rig.headBone.getWorldPosition(_fxHeadLL); else _fxHeadLL.set(0, 1.1, 0); gotLL = true; }
+        hp = _fxHeadLL;
+      } else {
+        if (!gotCC) { rig.root.updateMatrixWorld(true); if (rig.headBone) rig.headBone.getWorldPosition(_fxHeadCC); else _fxHeadCC.set(0, 1.1, 0); gotCC = true; }
+        hp = _fxHeadCC;
+      }
+      const u = p.age / p.dur;
+      p.mat.opacity = Math.max(0, Math.min(1, p.age / 0.16) * Math.min(1, (p.dur - p.age) / 0.32));
+      if (p.kind === 'bubble') {
+        p.sp.position.set(hp.x + (p.who === 'll' ? 0.06 : -0.06), hp.y + 0.25 + 0.025 * Math.sin(p.age * 5.0), hp.z);
+        const sc = 1 + 0.08 * Math.min(1, p.age / 0.2);
+        p.sp.scale.set(0.58 * sc, 0.348 * sc, 1);
+      } else {
+        p.sp.position.set(hp.x + (p.who === 'll' ? 0.07 : -0.07), hp.y + 0.16 + 0.14 * u, hp.z);
+        const sc = 0.8 + 0.35 * Math.min(1, p.age / 0.18);
+        p.sp.scale.set(0.26 * sc, 0.26 * sc, 1);
+      }
+    }
+  }
+}
+
+function endInteraction(aborted) {
+  const was = interact.active;
+  interact.active = false; interact.clock = 0; interact.ccSched = []; interact.llSched = []; interact.fxEvents = [];
+  interact._ccG = null; interact._llG = null;
+  if (was) {
+    const now = performance.now();
+    interact.lastEndAt = now;
+    interact.readyAt = now + 10000 + Math.random() * 14000;   // 每次互动结束后随机冷却 10~24 秒
+    interact.minActs = 2; interact.actsSince = 0;
+    if (aborted) clearInteractFx();
+  }
+}
+function startInteraction(type) {
+  if (!INTERACT_DEFS[type]) type = pickInteractType();
+  const def = INTERACT_DEFS[type]; if (!def) return false;
+  if (interact.active) endInteraction(true);
+  interact.active = true; interact.type = type; interact.action = def.action;
+  interact.dur = def.dur[0] + Math.random() * (def.dur[1] - def.dur[0]);
+  interact.clock = 0; interact.thought = randPick(def.thoughts); interact.tag = def.tag;
+  interact.ccSched = []; interact.llSched = []; interact.fxEvents = [];
+  interact._ccG = null; interact._llG = null;
+  interact.lastType = type; interact.seq++;
+  buildInteractSchedules(type, interact.dur);
+  interact._starting = true;
+  try { startAction(def.action); } finally { interact._starting = false; }
+  interact.active = true; interact.clock = 0;
+  sim.thought = interact.thought;
+  return true;
+}
+function tryStartInteraction(forceType) {
+  if (!sim.auto && !forceType) return false;
+  if (!forceType) {
+    const now = performance.now();
+    if (now < interact.readyAt) return false;
+    if (interact.actsSince < interact.minActs) return false;
+    if (Math.random() > interact.chance) return false;
+  }
+  return startInteraction(forceType || pickInteractType());
+}
+
 let _resLast = 0;
 function updateResident(now) {
   if (!_resLast) _resLast = now;
   const dt = Math.min(0.05, Math.max(0.001, (now - _resLast) / 1000)); _resLast = now;
   updateBedThrowPress(dt);
   tickMoodlets(dt);
+  if (interact.active && sim.action === interact.action) sim.thought = interact.thought;
   if (sim.state === 'idle') {
     sim.t += dt;
     applyResidentPose(poseIdle(sim.t));
@@ -9154,6 +9507,7 @@ function updateResident(now) {
       }
       syncResidentTransform();
       updateResidentFx(now);
+      updateInteractFx(dt);
       syncResidentUI();
       updateLL(now);
       return;
@@ -9187,11 +9541,20 @@ function updateResident(now) {
     }
   } else if (sim.state === 'act') {
     sim.t += dt;
-    applyResidentPose(poseForAction(sim.action, sim.t));
-    if (sim.t >= RESIDENT_ACTIONS[sim.action].dur) finishAction();
+    const inInter = interact.active && sim.action === interact.action;
+    if (inInter) {
+      interact.clock += dt;
+      applyResidentPose(interactPose('cc', sim.action, sim.t));
+      if (sim.action === 'eat' && resident.props.spoon) resident.props.spoon.visible = !interact._ccG;
+    } else {
+      applyResidentPose(poseForAction(sim.action, sim.t));
+    }
+    const durNow = inInter ? interact.dur : RESIDENT_ACTIONS[sim.action].dur;
+    if (sim.t >= durNow) finishAction();
   }
   syncResidentTransform();
   updateResidentFx(now);
+  updateInteractFx(dt);
   syncResidentUI();
   updateLL(now);
 }
@@ -9204,6 +9567,7 @@ function updateResident(now) {
 const LL_DELAY = 0.92;          // 秒：跟在 CC 身后约 0.9 秒，动作自然错开
 const _llHist = [];
 const _llInfo = { x: 0, z: 0, yaw: 0, action: null, state: 'idle' };
+let _llChatBlend = null;        // 聊天时从 CC 身后平滑挪到对面（面对面站好）
 const LL_EAT_DX = 1.034;        // 第二张北侧餐椅（6844.5,4114）相对第一张的横向位移
 const LL_SLEEP_DZ = -0.32;      // 床面横向（世界 z）
 const LL_TV_DZ = -0.46;         // 沙发往中间挪一点
@@ -9230,35 +9594,53 @@ function updateLL(now) {
     target = { x: s0.x + (s1.x - s0.x) * u, z: s0.z + (s1.z - s0.z) * u, yaw: s0.yaw + dyaw * u, pitch: s0.pitch + (s1.pitch - s0.pitch) * u, baseY: s0.baseY + (s1.baseY - s0.baseY) * u, state: ps.state, action: ps.action, pose: ps.pose };
   }
   // —— 错位站位：坐/躺类用固定世界平移；做饭/吃饭链用 CC 左侧 0.52m；走动时跟在她身后 0.52m
-  let ox = 0, oz = 0;
+  // —— 双人互动：聊天空档时 LL 站到 CC 对面（面对面）；看电视/吃饭仍用原来的并排偏移
+  let ox = 0, oz = 0, outX, outZ, outYaw = target.yaw;
   const act = target.action || '';
-  if (target.state === 'walk') {
-    const lx = 0.0, lz = -0.50;
-    ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
-    oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
-  } else if (act === 'eat') { ox = LL_EAT_DX; oz = 0; }
-  else if (act === 'sleep') { ox = 0; oz = LL_SLEEP_DZ; }
-  else if (act === 'watch_tv') { ox = 0; oz = LL_TV_DZ; }
-  else if (act === 'cook' || act.indexOf('meal_') === 0) {
-    const lx = -0.52, lz = 0.0;
-    ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
-    oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
+  const wantChat = act === 'chat' && (target.state === 'act' || target.state === 'settle');
+  const interAct = interact.active && target.state === 'act' && target.action === interact.action;
+  if (wantChat) {
+    if (!_llChatBlend) _llChatBlend = { x: _llInfo.x, z: _llInfo.z, yaw: _llInfo.yaw, t0: now };
+    const bk = smoothStep01((now - _llChatBlend.t0) / 420);
+    outX = _llChatBlend.x + (INTERACT_CHAT_LL.x - _llChatBlend.x) * bk;
+    outZ = _llChatBlend.z + (INTERACT_CHAT_LL.z - _llChatBlend.z) * bk;
+    outYaw = lerpAngle(_llChatBlend.yaw, INTERACT_CHAT_LL.yaw, bk);
   } else {
-    // 空闲：站在 CC 左侧稍靠后一点
-    const lx = 0.42, lz = -0.08;
-    ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
-    oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
+    _llChatBlend = null;
+    if (target.state === 'walk') {
+      const lx = 0.0, lz = -0.50;
+      ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
+      oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
+    } else if (act === 'eat') { ox = LL_EAT_DX; oz = 0; }
+    else if (act === 'sleep') { ox = 0; oz = LL_SLEEP_DZ; }
+    else if (act === 'watch_tv') { ox = 0; oz = LL_TV_DZ; }
+    else if (act === 'cook' || act.indexOf('meal_') === 0) {
+      const lx = -0.52, lz = 0.0;
+      ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
+      oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
+    } else {
+      // 空闲：站在 CC 左侧稍靠后一点
+      const lx = 0.42, lz = -0.08;
+      ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
+      oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
+    }
+    outX = target.x + ox; outZ = target.z + oz;
   }
-  applyPoseOn(rig, target.pose);
+  // —— 互动中的姿态：两人按同一互动时钟各自做随机开心手势；聊天空档保持面对面聊天姿态
+  let poseOut = target.pose;
+  if (interAct) poseOut = interactPose('ll', target.action, interact.clock);
+  else if (act === 'chat' && target.state === 'act') poseOut = poseChatBase(now * 0.001 + 1.4, 1);
+  applyPoseOn(rig, poseOut);
   const root = rig.root;
   root.visible = true;
   const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(target.pitch || 0));
-  root.position.set(target.x + ox, target.baseY + lift + (root.userData.bob || 0) * CC_SCALE, target.z + oz);
-  root.rotation.set(target.pitch || 0, target.yaw, 0);
-  // 吃饭 / 岛台吃饭时给她也端上碗勺（各自骨骼上独立的一套道具）
+  root.position.set(outX, target.baseY + lift + (root.userData.bob || 0) * CC_SCALE, outZ);
+  root.rotation.set(wantChat ? 0 : (target.pitch || 0), outYaw, 0);
+  // 吃饭 / 岛台吃饭时给她也端上碗勺（各自骨骼上独立的一套道具）；互动中抬手做手势时先把勺子收起来
   const showEat = (target.state === 'act') && (act === 'eat' || act === 'meal_island_eat');
-  R.props.bowl.visible = showEat; R.props.spoon.visible = showEat;
-  _llInfo.x = target.x + ox; _llInfo.z = target.z + oz; _llInfo.yaw = target.yaw; _llInfo.action = act; _llInfo.state = target.state;
+  const hideSpoon = interAct && interact.type === 'eat' && !!interact._llG;
+  R.props.bowl.visible = showEat; R.props.spoon.visible = showEat && !hideSpoon;
+  _llInfo.x = outX; _llInfo.z = outZ; _llInfo.yaw = outYaw; _llInfo.action = act; _llInfo.state = target.state;
 }
 window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist;
 
@@ -9267,6 +9649,7 @@ decideNext();
 syncResidentUI();
 /* 调试 / 切换视角用：直接把小人放到某个动作的姿势位置并开始该动作 */
 function residentJumpTo(id) {
+  endInteraction(true);
   setDiningChairSlide(0);
   if (id === 'meal') id = 'meal_fridge';
   const sp = RESIDENT_SPOTS[id]; if (!sp) return;
@@ -9289,6 +9672,7 @@ function residentJumpTo(id) {
 
 /* 调试专用：直接把做饭链拨到某一步的某个时刻（foodIdx 0披萨/1米饭/2饭菜/3炸鸡；branch 'oven'|'stove'） */
 function mealJump(foodIdx, branch, id, t) {
+  endInteraction(true);
   setDiningChairSlide(0);
   resetMeal();
   meal.active = true; meal.foodIdx = foodIdx | 0; meal.branch = branch === 'oven' ? 'oven' : 'stove';
@@ -9312,7 +9696,7 @@ function mealJump(foodIdx, branch, id, t) {
 window.__sim = sim;
 window.__cc = resident.rig;
 window.__residentSpots = RESIDENT_SPOTS;
-window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, setChairSlide: setDiningChairSlide, eatChoreo, poseStretch, poseEatChairHold, bedThrowPress: { apply: applyBedThrowPress, fx: BED_THROW_FX }, mood: { get: getMoodState, add: addMoodlet }, syncUI: syncResidentUI, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
+window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, setChairSlide: setDiningChairSlide, eatChoreo, poseStretch, poseEatChairHold, bedThrowPress: { apply: applyBedThrowPress, fx: BED_THROW_FX }, mood: { get: getMoodState, add: addMoodlet }, syncUI: syncResidentUI, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); }, interact: { start: startInteraction, end: endInteraction, tryStart: tryStartInteraction, pickType: pickInteractType, state: interact, defs: INTERACT_DEFS, chatLL: INTERACT_CHAT_LL, fx: interactFx, preview(id, who) { return poseApplyGesture(poseIdle(0.6), { id, gt: 0.9, dur: 2.0, who: who || 'cc', start: 0.3 }, who || 'cc', 0); } } };
 
 let first = true;
 function tick(now) {
