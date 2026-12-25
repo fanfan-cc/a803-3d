@@ -6344,6 +6344,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   // 点在 小人身上 优先：哪怕它正好坐在灯的热区下面，也先看状态，不误触灯
   const sHit = simPick(e.clientX, e.clientY);
   if (sHit && sHit.type === 'avatar') { handleSimPick(sHit); return; }
+  if (catPick(e.clientX, e.clientY)) { catOnClick(); return; }
   const id = pickEntity(e.clientX, e.clientY);
   if (id) {
     const ent = entities[id]; if (ent) { toggleEntity(ent); flashRow(id); }
@@ -6359,7 +6360,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   hoverRaf = requestAnimationFrame(() => {
     hoverRaf = 0;
     const id = pickEntity(e.clientX, e.clientY);
-    renderer.domElement.style.cursor = (id || simPick(e.clientX, e.clientY)) ? 'pointer' : '';
+    renderer.domElement.style.cursor = (id || catPick(e.clientX, e.clientY) || simPick(e.clientX, e.clientY)) ? 'pointer' : '';
   });
 });
 
@@ -9510,6 +9511,7 @@ function updateResident(now) {
       updateInteractFx(dt);
       syncResidentUI();
       updateLL(now);
+      updateCat(now);
       return;
     }
     const w = Math.min(1, sim.t / st.dur), k = w * w * (3 - 2 * w);
@@ -9557,6 +9559,7 @@ function updateResident(now) {
   updateInteractFx(dt);
   syncResidentUI();
   updateLL(now);
+  updateCat(now);
 }
 
 /* ============================================================
@@ -9643,6 +9646,887 @@ function updateLL(now) {
   _llInfo.x = outX; _llInfo.z = outZ; _llInfo.yaw = outYaw; _llInfo.action = act; _llInfo.state = target.state;
 }
 window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist;
+
+/* ============================================================
+   10e. 猫咪「哆哆」：蓝重点色白猫（参照用户照片：白身、额头/口鼻灰蓝面罩、
+        蓝眼、粉鼻、白爪），在屋里随机散步、偶尔趴地板、偶尔跳上主卧床/次卧床/客厅沙发
+   ============================================================ */
+const CAT_SCALE = 1.10;
+const CAT_PAL = {
+  fur: 0xf6f0e5, furHi: 0xfcf8f0,
+  blue: 0x7d8da1, blueDk: 0x5d6d81,
+  earPink: 0xefbfc5, nosePink: 0xe68f9c
+};
+
+/* ---------- 程序化贴图（毛纹 / 重点色面罩 / 蓝眼 / 嘴线） ---------- */
+const CAT_FUR_TEX = makeSimTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+  let s = 20261226;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 1100; i++) {
+    const x = rnd() * w, y = rnd() * h, l = 4 + rnd() * 11;
+    g.strokeStyle = i % 3 === 0 ? `rgba(206,194,178,${0.07 + rnd() * 0.09})` : `rgba(255,255,255,${0.12 + rnd() * 0.18})`;
+    g.lineWidth = 1 + rnd() * 1.5;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y + l); g.stroke();
+  }
+});
+CAT_FUR_TEX.wrapS = CAT_FUR_TEX.wrapT = THREE.RepeatWrapping;
+CAT_FUR_TEX.repeat.set(2.4, 2.4);
+
+/* 头部（等距圆柱展开）：canvas 上方 = 头顶，x=0.25W = 正脸；画白底 + 灰蓝重点色面罩 + 虎斑纹 */
+const CAT_HEAD_TEX = makeSimTex(1024, 512, (g, W, H) => {
+  let s = 778899;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  g.fillStyle = '#f8f3ea'; g.fillRect(0, 0, W, H);
+  // 细毛流
+  for (let i = 0; i < 3400; i++) {
+    const x = rnd() * W, y = rnd() * H, l = 5 + rnd() * 10;
+    g.strokeStyle = i % 3 === 0 ? `rgba(210,199,184,${0.05 + rnd() * 0.07})` : `rgba(255,255,255,${0.10 + rnd() * 0.16})`;
+    g.lineWidth = 1 + rnd() * 1.3;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y + l); g.stroke();
+  }
+  // 头顶整圈灰蓝渐层（越靠头顶越深，向下自然化开）
+  const cap = g.createLinearGradient(0, 0, 0, 176);
+  cap.addColorStop(0, 'rgba(105,120,139,0.97)');
+  cap.addColorStop(0.50, 'rgba(122,137,155,0.88)');
+  cap.addColorStop(1, 'rgba(140,152,168,0)');
+  g.fillStyle = cap; g.fillRect(0, 0, W, 176);
+  // 正脸额头 + 鼻梁重点色
+  const blob = (cx, cy, rx, ry, stops) => {
+    g.save(); g.translate(cx, cy); g.scale(rx, ry);
+    const rg = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    stops.forEach(st => rg.addColorStop(st[0], st[1]));
+    g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill(); g.restore();
+  };
+  const fx = 256;
+  blob(fx, 88, 190, 152, [[0, 'rgba(112,127,145,0.97)'], [0.60, 'rgba(124,139,157,0.86)'], [1, 'rgba(140,153,168,0)']]);
+  blob(fx - 68, 200, 68, 58, [[0, 'rgba(128,142,159,0.66)'], [0.65, 'rgba(134,147,163,0.42)'], [1, 'rgba(145,156,170,0)']]);
+  blob(fx + 68, 200, 68, 58, [[0, 'rgba(128,142,159,0.66)'], [0.65, 'rgba(134,147,163,0.42)'], [1, 'rgba(145,156,170,0)']]);
+  blob(fx, 222, 44, 98, [[0, 'rgba(100,115,134,0.95)'], [0.58, 'rgba(110,125,143,0.82)'], [1, 'rgba(132,145,161,0)']]);
+  blob(fx, 294, 30, 36, [[0, 'rgba(163,148,142,0.46)'], [1, 'rgba(160,150,145,0)']]);
+  // 两颊极淡暖粉（自然气色）
+  blob(fx - 110, 272, 48, 30, [[0, 'rgba(232,177,172,0.22)'], [1, 'rgba(232,177,172,0)']]);
+  blob(fx + 110, 272, 48, 30, [[0, 'rgba(232,177,172,0.22)'], [1, 'rgba(232,177,172,0)']]);
+  // 额头虎斑 M 纹（柔和灰蓝深色）
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const stripe = (pts, w, a) => {
+    g.strokeStyle = `rgba(68,84,104,${a})`; g.lineWidth = w;
+    g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+      g.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+    }
+    const l = pts[pts.length - 1]; g.lineTo(l[0], l[1]); g.stroke();
+  };
+  stripe([[fx - 132, 150], [fx - 114, 96], [fx - 90, 130]], 9, 0.30);
+  stripe([[fx + 132, 150], [fx + 114, 96], [fx + 90, 130]], 9, 0.30);
+  stripe([[fx - 78, 140], [fx - 58, 72], [fx - 36, 136]], 10, 0.36);
+  stripe([[fx + 78, 140], [fx + 58, 72], [fx + 36, 136]], 10, 0.36);
+  stripe([[fx - 28, 118], [fx, 34], [fx + 28, 118]], 11, 0.38);
+  stripe([[fx - 5, 44], [fx, 86], [fx + 5, 44]], 7, 0.22);
+  // 鼻梁中心一点柔和高光
+  blob(fx, 196, 14, 62, [[0, 'rgba(210,218,228,0.26)'], [1, 'rgba(210,218,228,0)']]);
+});
+
+const CAT_IRIS_TEX = makeSimTex(256, 256, (g, W, H) => {
+  g.fillStyle = '#16325c'; g.fillRect(0, 0, W, H);
+  const cx = 128, cy = 128, R = 116;
+  g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
+  const rg = g.createRadialGradient(cx, cy - 6, 8, cx, cy, R);
+  rg.addColorStop(0, '#a6dfff'); rg.addColorStop(0.32, '#6bbcf6'); rg.addColorStop(0.66, '#3f86de'); rg.addColorStop(0.88, '#2857a8'); rg.addColorStop(1, '#12294f');
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 120; i++) {
+    const a = i / 120 * Math.PI * 2 + 0.04 * Math.sin(i * 9.1);
+    g.strokeStyle = i % 3 === 0 ? 'rgba(206,240,255,0.24)' : 'rgba(18,46,96,0.22)';
+    g.lineWidth = 1.4 + (i % 4) * 0.5;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * 36, cy + Math.sin(a) * 50); g.lineTo(cx + Math.cos(a) * 108, cy + Math.sin(a) * 108); g.stroke();
+  }
+  const cg = g.createRadialGradient(cx, cy + 76, 4, cx, cy + 76, 72);
+  cg.addColorStop(0, 'rgba(196,240,255,0.62)'); cg.addColorStop(1, 'rgba(196,240,255,0)');
+  g.fillStyle = cg; g.beginPath(); g.ellipse(cx, cy + 72, 64, 33, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(10,24,52,0.92)'; g.lineWidth = 10; g.beginPath(); g.arc(cx, cy, R - 4, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#0b111c'; g.beginPath(); g.ellipse(cx, cy - 2, 30, 68, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(40,68,112,0.50)'; g.beginPath(); g.ellipse(cx, cy + 10, 16, 42, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.96)'; g.beginPath(); g.arc(cx - 36, cy - 42, 21, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(cx + 34, cy + 34, 8, 0, Math.PI * 2); g.fill();
+  g.restore();
+});
+
+const CAT_MOUTH_TEX = makeSimTex(256, 128, (g, W, H) => {
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(82,64,58,0.88)'; g.lineWidth = 7; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(128, 6); g.lineTo(128, 50); g.stroke();
+  g.beginPath(); g.moveTo(128, 50); g.quadraticCurveTo(110, 74, 80, 58); g.stroke();
+  g.beginPath(); g.moveTo(128, 50); g.quadraticCurveTo(146, 74, 176, 58); g.stroke();
+});
+
+/* ---------- 材质（带自发光，关灯也看得见；不新增任何灯、不控灯） ---------- */
+function catStdMat(color, o = {}) {
+  const mat = new THREE.MeshStandardMaterial({
+    color, roughness: o.r ?? 0.88, metalness: 0,
+    emissive: color, emissiveIntensity: o.ei ?? 0.18
+  });
+  if (o.map) { mat.map = o.map; mat.emissiveMap = o.map; mat.emissiveIntensity = o.ei ?? 0.16; }
+  return mat;
+}
+const catMatFur    = catStdMat(CAT_PAL.fur,    { map: CAT_FUR_TEX, r: 0.93, ei: 0.16 });
+const catMatFurHi  = catStdMat(CAT_PAL.furHi,  { map: CAT_FUR_TEX, r: 0.93, ei: 0.18 });
+const catMatBlue   = catStdMat(CAT_PAL.blue,   { map: CAT_FUR_TEX, r: 0.90, ei: 0.22 });
+const catMatBlueDk = catStdMat(CAT_PAL.blueDk, { map: CAT_FUR_TEX, r: 0.88, ei: 0.24 });
+const catMatEarPink = catStdMat(CAT_PAL.earPink, { r: 0.82, ei: 0.22 });
+const catMatNose   = catStdMat(CAT_PAL.nosePink, { r: 0.52, ei: 0.32 });
+const catMatEyeRim = catStdMat(0x241f1e, { r: 0.5, ei: 0.10 });
+const catMatHead   = new THREE.MeshStandardMaterial({
+  map: CAT_HEAD_TEX, color: 0xffffff, roughness: 0.92, metalness: 0,
+  emissive: 0xffffff, emissiveMap: CAT_HEAD_TEX, emissiveIntensity: 0.17
+});
+const catMatEye = new THREE.MeshStandardMaterial({
+  map: CAT_IRIS_TEX, color: 0xffffff, roughness: 0.14, metalness: 0,
+  emissive: 0xffffff, emissiveMap: CAT_IRIS_TEX, emissiveIntensity: 0.42
+});
+const catMatMouth = new THREE.MeshBasicMaterial({ map: CAT_MOUTH_TEX, transparent: true, depthWrite: false, opacity: 0.92 });
+const catMatWhisker = new THREE.MeshStandardMaterial({
+  color: 0xfffdf8, roughness: 0.55, metalness: 0,
+  emissive: 0xfffdf8, emissiveIntensity: 0.4, transparent: true, opacity: 0.88
+});
+
+/* ---------- 几何小工具 ---------- */
+function catSph(parent, mat, sx, sy, sz, x, y, z, seg = 24) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, seg, Math.max(12, Math.round(seg * 0.74))), mat);
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+  m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+}
+function catMakeEarGeo(sc = 1) {
+  const s = new THREE.Shape();
+  s.moveTo(-0.058 * sc, 0);
+  s.quadraticCurveTo(-0.056 * sc, 0.060 * sc, -0.018 * sc, 0.106 * sc);
+  s.quadraticCurveTo(-0.004 * sc, 0.124 * sc, 0.012 * sc, 0.108 * sc);
+  s.quadraticCurveTo(0.052 * sc, 0.068 * sc, 0.060 * sc, 0);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.016 * sc, bevelEnabled: true, bevelSize: 0.006 * sc, bevelThickness: 0.006 * sc, bevelSegments: 3, curveSegments: 12 });
+  g.translate(0, 0, -0.011 * sc); g.computeVertexNormals(); return g;
+}
+function catMakeNoseGeo() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.020, 0.012); s.quadraticCurveTo(0, 0.018, 0.020, 0.012);
+  s.quadraticCurveTo(0.024, 0.004, 0.014, -0.006);
+  s.quadraticCurveTo(0.004, -0.014, 0, -0.018);
+  s.quadraticCurveTo(-0.004, -0.014, -0.014, -0.006);
+  s.quadraticCurveTo(-0.024, 0.004, -0.020, 0.012);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.010, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 3, curveSegments: 8 });
+  g.translate(0, 0, -0.004); g.computeVertexNormals(); return g;
+}
+function catWhisker(parent, ox, oy, oz, dx, dy, dz, len, r = 0.0017) {
+  const dir = new THREE.Vector3(dx, dy, dz).normalize();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, len, 5), catMatWhisker);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  m.position.set(ox + dir.x * len / 2, oy + dir.y * len / 2, oz + dir.z * len / 2);
+  parent.add(m); return m;
+}
+
+/* ---------- 名牌 / 对话气泡 ---------- */
+function catTagTexture() {
+  return makeSimTex(512, 144, (g, W, H) => {
+    g.clearRect(0, 0, W, H);
+    g.shadowColor = 'rgba(18,26,38,0.30)'; g.shadowBlur = 14; g.shadowOffsetY = 4;
+    g.fillStyle = 'rgba(38,44,54,0.86)'; rr(g, 40, 24, 432, 96, 46); g.fill();
+    g.shadowColor = 'transparent';
+    g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 3; rr(g, 43, 27, 426, 90, 43); g.stroke();
+    // 小爪印
+    g.fillStyle = '#f6e4d3';
+    g.beginPath(); g.ellipse(106, 80, 14, 11, 0, 0, Math.PI * 2); g.fill();
+    for (const [px, py, rx, ry] of [[86, 62, 5.5, 7], [100, 54, 6, 7.5], [116, 55, 6, 7.5], [129, 64, 5.5, 7]]) {
+      g.beginPath(); g.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 58px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif';
+    g.fillText('哆哆', 296, 76);
+  });
+}
+function catBubbleTexture(text) {
+  return makeSimTex(512, 256, (g, W, H) => {
+    g.clearRect(0, 0, W, H);
+    g.shadowColor = 'rgba(18,26,38,0.24)'; g.shadowBlur = 14; g.shadowOffsetY = 5;
+    g.fillStyle = 'rgba(255,252,246,0.97)'; rr(g, 34, 20, 444, 168, 48); g.fill();
+    g.shadowColor = 'transparent';
+    g.beginPath(); g.moveTo(228, 182); g.lineTo(256, 232); g.lineTo(288, 182); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(74,84,98,0.12)'; g.lineWidth = 3; rr(g, 36, 22, 440, 164, 46); g.stroke();
+    g.fillStyle = '#2e3440'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 72px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif';
+    g.fillText(text, 256, 108);
+  });
+}
+
+/* ============================================================
+   构建哆哆（程序化模型 + 骨架分组）
+   ============================================================ */
+function buildCatMao() {
+  const root = new THREE.Group(); root.name = 'catDuoduo'; root.rotation.order = 'YXZ';
+  root.scale.setScalar(CAT_SCALE);
+  const rig = new THREE.Group(); root.add(rig);
+
+  /* —— 站/走姿态躯干 —— */
+  const standBody = new THREE.Group(); rig.add(standBody);
+  catSph(standBody, catMatFur, 0.090, 0.098, 0.190, 0, 0.268, -0.005, 28);
+  catSph(standBody, catMatFur, 0.097, 0.099, 0.112, 0, 0.270, -0.120, 26);
+  catSph(standBody, catMatFur, 0.093, 0.101, 0.106, 0, 0.285, 0.100, 26);
+  catSph(standBody, catMatFurHi, 0.084, 0.070, 0.068, 0, 0.342, 0.150, 24);
+  catSph(standBody, catMatFurHi, 0.063, 0.066, 0.050, 0, 0.300, 0.172, 22);
+  catSph(standBody, catMatFur, 0.058, 0.082, 0.088, -0.068, 0.215, -0.126, 22);
+  catSph(standBody, catMatFur, 0.058, 0.082, 0.088, 0.068, 0.215, -0.126, 22);
+
+  /* —— 四条腿（行走骨架：髋/肩 pivot + 小腿 shin + 白爪） —— */
+  const legsStand = new THREE.Group(); rig.add(legsStand);
+  const legs = {};
+  const upperGeo = new THREE.CapsuleGeometry(0.0250, 0.040, 6, 14);
+  const shinGeo = new THREE.CapsuleGeometry(0.0195, 0.062, 6, 14);
+  const mkLeg = (key, x, z) => {
+    const pivot = new THREE.Group(); pivot.position.set(x, 0.175, z); legsStand.add(pivot);
+    const upper = new THREE.Mesh(upperGeo, catMatFur); upper.position.y = -0.026; upper.castShadow = true; upper.receiveShadow = true; pivot.add(upper);
+    const shin = new THREE.Group(); shin.position.set(0, -0.062, 0); pivot.add(shin);
+    const lower = new THREE.Mesh(shinGeo, catMatFurHi); lower.position.y = -0.034; lower.castShadow = true; lower.receiveShadow = true; shin.add(lower);
+    const paw = catSph(shin, catMatFurHi, 0.029, 0.023, 0.040, 0, -0.088, 0.012, 18);
+    legs[key] = { root: pivot, shin, paw };
+  };
+  mkLeg('FL', -0.056, 0.138); mkLeg('FR', 0.056, 0.138);
+  mkLeg('HL', -0.068, -0.132); mkLeg('HR', 0.068, -0.132);
+
+  /* —— 趴卧/蹲卧姿态躯干（团成猫猫包，贴地） —— */
+  const loafBody = new THREE.Group(); loafBody.visible = false; rig.add(loafBody);
+  catSph(loafBody, catMatFur, 0.109, 0.094, 0.196, 0, 0.094, -0.004, 28);
+  catSph(loafBody, catMatFur, 0.108, 0.089, 0.115, 0, 0.089, -0.112, 26);
+  catSph(loafBody, catMatFurHi, 0.098, 0.083, 0.096, 0, 0.083, 0.112, 26);
+  catSph(loafBody, catMatFurHi, 0.100, 0.064, 0.078, 0, 0.062, 0.156, 22);
+  catSph(loafBody, catMatFurHi, 0.057, 0.050, 0.044, 0, 0.068, 0.188, 22);
+  catSph(loafBody, catMatFur, 0.045, 0.070, 0.090, -0.090, 0.070, -0.105, 22);
+  catSph(loafBody, catMatFur, 0.045, 0.070, 0.090, 0.090, 0.070, -0.105, 22);
+  const legsLoaf = new THREE.Group(); legsLoaf.visible = false; rig.add(legsLoaf);
+  for (const sx of [-1, 1]) catSph(legsLoaf, catMatFurHi, 0.030, 0.022, 0.046, sx * 0.043, 0.022, 0.178, 20);
+
+  /* —— 头部（蓝重点色面罩 + 蓝眼 + 粉鼻 + 白吻部 + 胡须 + 耳朵） —— */
+  const head = new THREE.Group(); rig.add(head);
+  catSph(head, catMatHead, 0.132, 0.110, 0.118, 0, 0, 0, 44);
+  catSph(head, catMatFurHi, 0.050, 0.040, 0.048, -0.091, -0.050, 0.016, 24);
+  catSph(head, catMatFurHi, 0.050, 0.040, 0.048, 0.091, -0.050, 0.016, 24);
+  catSph(head, catMatFurHi, 0.036, 0.029, 0.040, 0, -0.074, 0.076, 22);
+  catSph(head, catMatFurHi, 0.031, 0.026, 0.026, -0.024, -0.043, 0.102, 22);
+  catSph(head, catMatFurHi, 0.031, 0.026, 0.026, 0.024, -0.043, 0.102, 22);
+
+  const eyes = [];
+  for (const sgn of [-1, 1]) {
+    const eg = new THREE.Group();
+    eg.position.set(sgn * 0.0563, 0.0269, 0.1069);
+    eg.rotation.set(-0.23, sgn * 0.34, -sgn * 0.06);
+    const rim = new THREE.Mesh(new THREE.CircleGeometry(0.0325, 36), catMatEyeRim);
+    rim.scale.set(1, 0.86, 1); eg.add(rim);
+    const iris = new THREE.Mesh(new THREE.CircleGeometry(0.0272, 36), catMatEye);
+    iris.scale.set(1, 0.84, 1); iris.position.z = 0.0009; eg.add(iris);
+    head.add(eg); eyes.push(eg);
+  }
+  const nose = new THREE.Mesh(catMakeNoseGeo(), catMatNose);
+  nose.position.set(0, -0.012, 0.123); nose.castShadow = true; head.add(nose);
+  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.072, 0.036), catMatMouth);
+  mouth.position.set(0, -0.052, 0.1365); head.add(mouth);
+  for (const sgn of [-1, 1]) {
+    catWhisker(head, sgn * 0.046, -0.039, 0.122, sgn * 0.95, 0.10, 0.28, 0.105);
+    catWhisker(head, sgn * 0.047, -0.042, 0.122, sgn * 0.97, -0.02, 0.22, 0.115);
+    catWhisker(head, sgn * 0.046, -0.045, 0.122, sgn * 0.92, -0.15, 0.24, 0.102);
+  }
+  // 耳朵（外耳灰蓝重点色 + 内耳粉 + 耳根白绒）
+  const earGeo = catMakeEarGeo(1.0), earInnerGeo = catMakeEarGeo(0.62);
+  const mkEar = (sgn) => {
+    const g = new THREE.Group();
+    g.position.set(sgn * 0.080, 0.076, -0.006);
+    g.rotation.set(-0.13, sgn * 0.22, -sgn * 0.30);
+    g.scale.setScalar(0.84);
+    const outer = new THREE.Mesh(earGeo, catMatBlue); outer.castShadow = true; outer.receiveShadow = true; g.add(outer);
+    const inner = new THREE.Mesh(earInnerGeo, catMatEarPink); inner.position.set(0, 0.012, 0.010); g.add(inner);
+    catSph(g, catMatFurHi, 0.026, 0.017, 0.011, sgn * 0.012, 0.015, 0.011, 14);
+    head.add(g); return g;
+  };
+  const earL = mkEar(-1), earR = mkEar(1);
+
+  /* —— 尾巴（7 节嵌套链：白身 + 灰蓝尾尖重点色） —— */
+  const tailBase = new THREE.Group(); rig.add(tailBase);
+  const tailJ = [];
+  const tailDefs = [[0.060, 0.0240], [0.058, 0.0238], [0.056, 0.0228], [0.054, 0.0212], [0.048, 0.0190], [0.044, 0.0166], [0.040, 0.0136]];
+  let tParent = tailBase;
+  for (let i = 0; i < tailDefs.length; i++) {
+    const [len, r] = tailDefs[i];
+    const j = new THREE.Group();
+    if (i > 0) j.position.set(0, 0, -tailDefs[i - 1][0]);
+    tParent.add(j);
+    const mat = i >= 4 ? (i === 6 ? catMatBlueDk : catMatBlue) : (i % 2 ? catMatFurHi : catMatFur);
+    catSph(j, mat, r, r * 0.94, len * 0.64, 0, 0, -len * 0.5, 16);
+    tParent = j; tailJ.push(j);
+  }
+
+  /* —— 名牌「哆哆」+ 点击对话气泡 —— */
+  const tagMat = new THREE.SpriteMaterial({ map: catTagTexture(), transparent: true, depthTest: false, depthWrite: false });
+  const tag = new THREE.Sprite(tagMat);
+  tag.scale.set(0.50, 0.141, 1); tag.position.set(0, 0.80, 0); tag.renderOrder = 1001; root.add(tag);
+  const bubbleMat = new THREE.SpriteMaterial({ map: catBubbleTexture('喵～'), transparent: true, depthTest: false, depthWrite: false });
+  const bubble = new THREE.Sprite(bubbleMat);
+  bubble.scale.set(0.58, 0.29, 1); bubble.position.set(0, 1.05, 0); bubble.renderOrder = 1002; bubble.visible = false; root.add(bubble);
+
+  return { root, rig, standBody, loafBody, legsStand, legsLoaf, legs, head, eyes, earL, earR, tailBase, tailJ, tag, bubble };
+}
+
+/* ============================================================
+   哆哆的屋里路点图（平面图 pt，复用已验证的过道/房门/家具间空地）
+   ============================================================ */
+const CAT_NODE_PT = {
+  table_w:        [6060, 1980],
+  table_n:        [6585, 1930],
+  table_ne:       [7002, 1985],
+  table_s:        [6585, 2860],
+  living_w:       [6070, 2870],
+  living_se:      [7020, 3160],
+  living_n:       [6100, 3650],
+  hall_mouth:     [5450, 3840],
+  corridor:       [3970, 3840],
+  dining_stand:   [6390.5, 3900],
+  sofa_n:         [7350, 3650],
+  sofa_e:         [7350, 5100],
+  sofa_stand:     [7002, 2615],
+  kitchen_o:      [6000, 5232],
+  kitchen_i:      [6000, 5560],
+  kitchen_floor:  [5950, 5880],
+  master_entry:   [3970, 4520],
+  master_gate:    [3970, 4920],
+  master_north:   [3080, 5180],
+  master_east:    [3880, 5620],
+  master_bedside: [3800, 6100],
+  master_se:      [3880, 6820],
+  master_window:  [3100, 6980],
+  secondary_room: [4060, 3050],
+  sec_bedside:    [3660, 2880]
+};
+const CAT_EDGE_PT = [
+  ['table_w', 'living_w'], ['table_w', 'table_n'], ['table_n', 'table_ne'], ['table_ne', 'sofa_stand'],
+  ['sofa_stand', 'living_se'], ['living_se', 'sofa_n'], ['living_w', 'table_s'], ['table_s', 'living_se'],
+  ['living_w', 'living_n'], ['living_se', 'sofa_n'],
+  ['living_n', 'hall_mouth'], ['living_n', 'dining_stand'], ['living_n', 'sofa_n'], ['sofa_n', 'dining_stand'],
+  ['hall_mouth', 'corridor'], ['hall_mouth', 'dining_stand'],
+  ['sofa_n', 'sofa_e'], ['sofa_e', 'kitchen_o'], ['kitchen_o', 'kitchen_i'], ['kitchen_i', 'kitchen_floor'],
+  ['corridor', 'master_entry'], ['master_entry', 'master_gate'], ['master_gate', 'master_north'],
+  ['master_gate', 'master_east'], ['master_east', 'master_bedside'], ['master_bedside', 'master_se'],
+  ['master_se', 'master_window'],
+  ['corridor', 'secondary_room'], ['secondary_room', 'sec_bedside']
+];
+const CAT_NODES = {};
+for (const k in CAT_NODE_PT) {
+  const [px, py] = CAT_NODE_PT[k];
+  CAT_NODES[k] = { id: k, px, py, x: X(px), z: Z(py) };
+}
+const CAT_ADJ = {};
+for (const k in CAT_NODES) CAT_ADJ[k] = [];
+for (const [a, b] of CAT_EDGE_PT) { CAT_ADJ[a].push(b); CAT_ADJ[b].push(a); }
+function catBfs(from, to) {
+  if (from === to) return [];
+  const prev = {}, seen = { [from]: true }, q = [from];
+  while (q.length) {
+    const cur = q.shift();
+    for (const nb of (CAT_ADJ[cur] || [])) {
+      if (seen[nb]) continue;
+      seen[nb] = true; prev[nb] = cur;
+      if (nb === to) {
+        const path = []; let n = to;
+        while (n !== from) { path.unshift(n); n = prev[n]; }
+        return path;
+      }
+      q.push(nb);
+    }
+  }
+  return null;
+}
+
+/* 地板上趴卧的固定点位 */
+const CAT_LOUNGE = [
+  { id: 'living_w',       node: 'living_w',       yaw: 0.55,  label: '客厅地毯上' },
+  { id: 'living_se',      node: 'living_se',      yaw: -0.80, label: '客厅地毯边' },
+  { id: 'table_s',        node: 'table_s',        yaw: 1.70,  label: '茶几旁' },
+  { id: 'kitchen_floor',  node: 'kitchen_floor',  yaw: 2.75,  label: '厨房地上' },
+  { id: 'master_window',  node: 'master_window',  yaw: -2.55, label: '主卧窗边' },
+  { id: 'secondary_room', node: 'secondary_room', yaw: 2.90,  label: '次卧地上' }
+];
+
+/* 可跳上去的家具：落脚点（pt）/ 表面高度（米）/ 趴卧朝向 / 起跳与跳下路点 */
+const CAT_FURN = {
+  sofa: {
+    id: 'sofa', label: '客厅沙发', px: 7290, py: 1995, topY: 0.508, yaw: -1.15,
+    base: 'table_ne', jumpDur: 0.62, lieMin: 12, lieMax: 26, weight: 0.38
+  },
+  masterBed: {
+    id: 'masterBed', label: '主卧床', px: 3385, py: 6260, topY: 0.692, yaw: 2.95,
+    base: 'master_bedside', jumpDur: 0.74, lieMin: 16, lieMax: 34, weight: 0.34
+  },
+  secondBed: {
+    id: 'secondBed', label: '次卧床', px: 3650, py: 2430, topY: 0.686, yaw: 0.15,
+    base: 'sec_bedside', jumpDur: 0.68, lieMin: 14, lieMax: 30, weight: 0.28
+  }
+};
+for (const k in CAT_FURN) { const f = CAT_FURN[k]; f.x = X(f.px); f.z = Z(f.py); }
+
+/* ============================================================
+   哆哆状态机：walk → pause/decide → floor_lie / jump_up → furn_lie → jump_down
+   ============================================================ */
+const CAT = buildCatMao();
+const _catW0 = CAT_NODES.living_w;
+CAT.x = _catW0.x; CAT.z = _catW0.z; CAT.y = 0; CAT.yaw = 0.55;
+CAT.node = 'living_w'; CAT.dest = null; CAT.path = []; CAT.activity = null;
+CAT.state = 'pause'; CAT.timer = 1.4; CAT.clock = 0; CAT.phase = 0; CAT.walkK = 0;
+CAT.walkSpeed = 0.56; CAT.eyeOpen = 1; CAT.blinkNext = 2.0; CAT.blinkT = 0;
+CAT.lastKind = 'roam'; CAT.roamStreak = 0; CAT.lastLounge = null; CAT.lastFurn = null;
+CAT.pendingLounge = null; CAT.pendingFurn = null; CAT.curLounge = null; CAT.curFurn = null;
+CAT.lieYaw = 0.55; CAT.lieT = 0; CAT.loungePh = 0; CAT.idlePh = 1.3;
+CAT.jump = null; CAT.talkT = 0; CAT.lastTalk = -1; CAT.lastT = 0;
+CAT.locked = false; CAT.previewPose = null;
+CAT.stats = { roam: 0, floor: 0, furnLie: { sofa: 0, masterBed: 0, secondBed: 0 }, jumpsUp: 0, jumpsDown: 0, lounge: {}, visited: {}, lastEvents: [] };
+CAT.pose = { mode: 'stand', walkK: 0, phase: 0, lookYaw: 0, lookPitch: 0, headTilt: 0, tailMode: 'idle', breathe: 0, headDrop: 0, jumpK: 0, jumpUp: true };
+scene.add(CAT.root);
+CAT.root.position.set(CAT.x, CAT.y, CAT.z); CAT.root.rotation.y = CAT.yaw;
+
+function catLocName(px, py) {
+  if (px > 5724.2 && py > 5357.7 && px < 6623.8 && py < 6684.4) return '厨房';
+  if (px < 4282 && py < 3437.9) return '次卧';
+  if (px < 4196.5 && py > 4770) return '主卧';
+  if (px < 5282 && py > 3437.9 && py < 4136.4) return '过道';
+  if (px > 5282 && py > 4136.4) return '客餐厅';
+  return '客厅';
+}
+function catStatusText() {
+  switch (CAT.state) {
+    case 'walk':
+      if (CAT.activity === 'furn' && CAT.pendingFurn) return '正往' + CAT.pendingFurn.label + '走';
+      if (CAT.activity === 'floor') return '找个地方趴一会儿';
+      return '在' + catLocName(CAT.x / S + CX, CAT.z / S + CY) + '散步';
+    case 'pause': return '停下来东张西望';
+    case 'floor_lie': return CAT.curLounge ? '趴在' + CAT.curLounge.label + '休息' : '趴在地上休息';
+    case 'jump_up': return '跳上' + (CAT.jump && CAT.jump.furn ? CAT.jump.furn.label : '家具');
+    case 'furn_lie': return '趴在' + (CAT.curFurn ? CAT.curFurn.label : '家具') + '上打盹';
+    case 'jump_down': return '从' + (CAT.jump && CAT.jump.furn ? CAT.jump.furn.label : '家具') + '跳下来';
+  }
+  return '在屋里溜达';
+}
+
+function catRecord(ev) {
+  CAT.stats.lastEvents.push(ev);
+  if (CAT.stats.lastEvents.length > 40) CAT.stats.lastEvents.shift();
+}
+
+function catStartRoute(activity, target) {
+  const route = catBfs(CAT.node, target);
+  if (!route) { CAT.state = 'pause'; CAT.timer = 0.4; CAT.activity = null; return; }
+  CAT.activity = activity; CAT.dest = target;
+  CAT.path = route.map(id => CAT_NODES[id]);
+  if (!CAT.path.length) { catOnArrive(); return; }
+  CAT.state = 'walk'; CAT.walkK = 0;
+  catRecord({ t: +CAT.clock.toFixed(1), ev: 'go:' + activity + '→' + target, from: CAT.node });
+}
+function catOnArrive() {
+  CAT.node = CAT.dest; CAT.path = [];
+  if (CAT.activity === 'floor' && CAT.pendingLounge) { catStartFloorLie(CAT.pendingLounge); return; }
+  if (CAT.activity === 'furn' && CAT.pendingFurn) { catStartJumpUp(CAT.pendingFurn); return; }
+  CAT.activity = null;
+  CAT.state = 'pause'; CAT.timer = 0.28 + Math.random() * 0.65; CAT.idlePh = Math.random() * 6.28;
+  CAT.lastKind = 'roam'; CAT.roamStreak++; CAT.stats.roam++;
+  CAT.stats.visited[CAT.node] = (CAT.stats.visited[CAT.node] || 0) + 1;
+  catRecord({ t: +CAT.clock.toFixed(1), ev: 'arrive:' + CAT.node });
+}
+function catStartFloorLie(spot) {
+  const n = CAT_NODES[spot.node];
+  CAT.x = n.x; CAT.z = n.z; CAT.y = 0; CAT.node = spot.node;
+  CAT.state = 'floor_lie'; CAT.lieT = 0; CAT.lieYaw = spot.yaw;
+  CAT.timer = 9 + Math.random() * 12;
+  CAT.curLounge = spot; CAT.loungePh = Math.random() * 6.28;
+  CAT.lastLounge = spot; CAT.lastKind = 'floor'; CAT.roamStreak = 0; CAT.activity = null;
+  CAT.stats.floor++; CAT.stats.lounge[spot.id] = (CAT.stats.lounge[spot.id] || 0) + 1;
+  catRecord({ t: +CAT.clock.toFixed(1), ev: 'floor_lie:' + spot.id, dur: +CAT.timer.toFixed(1) });
+}
+function catStartJumpUp(furn) {
+  const from = { x: CAT.x, z: CAT.z, y: CAT.y };
+  const to = { x: furn.x, z: furn.z, y: furn.topY };
+  CAT.yaw = Math.atan2(to.x - from.x, to.z - from.z);
+  CAT.jump = { from, to, t: 0, dur: furn.jumpDur, furn, base: furn.base, up: true };
+  CAT.state = 'jump_up'; CAT.activity = null; CAT.pendingFurn = null;
+  CAT.lastFurn = furn.id; CAT.lastKind = 'furn'; CAT.roamStreak = 0;
+  CAT.stats.jumpsUp++; CAT.stats.furnLie[furn.id] = CAT.stats.furnLie[furn.id] || 0;
+  catRecord({ t: +CAT.clock.toFixed(1), ev: 'jump_up:' + furn.id, from: CAT.node });
+}
+function catStartJumpDown() {
+  const furn = CAT.curFurn; if (!furn) { CAT.state = 'pause'; CAT.timer = 0.5; return; }
+  const base = CAT_NODES[furn.base];
+  const from = { x: CAT.x, z: CAT.z, y: CAT.y };
+  const to = { x: base.x, z: base.z, y: 0 };
+  CAT.yaw = Math.atan2(to.x - from.x, to.z - from.z);
+  CAT.jump = { from, to, t: 0, dur: furn.jumpDur * 0.86, furn, base: furn.base, up: false };
+  CAT.state = 'jump_down'; CAT.stats.jumpsDown++;
+  catRecord({ t: +CAT.clock.toFixed(1), ev: 'jump_down:' + furn.id });
+}
+function catPickRoamTarget() {
+  const loungeNodes = {}; CAT_LOUNGE.forEach(l => loungeNodes[l.node] = true);
+  const names = Object.keys(CAT_NODES).filter(n => n !== CAT.node && !loungeNodes[n]);
+  let fallback = null;
+  for (let i = 0; i < 16; i++) {
+    const n = names[Math.floor(Math.random() * names.length)];
+    const route = catBfs(CAT.node, n);
+    if (!route) continue;
+    if (route.length >= 2 && route.length <= 12) return n;
+    if (!fallback && route.length >= 1) fallback = n;
+  }
+  return fallback;
+}
+function catDecide() {
+  CAT.activity = null; CAT.pendingLounge = null; CAT.pendingFurn = null;
+  let wRoam, wFloor, wFurn;
+  if (CAT.lastKind === 'furn')      { wRoam = 0.50; wFloor = 0.45; wFurn = 0.05; }
+  else if (CAT.lastKind === 'floor'){ wRoam = 0.45; wFloor = 0.05; wFurn = 0.50; }
+  else if (CAT.roamStreak >= 2)     { wRoam = 0.08; wFloor = 0.36; wFurn = 0.56; }
+  else                              { wRoam = 0.42; wFloor = 0.23; wFurn = 0.35; }
+  const r = Math.random() * (wRoam + wFloor + wFurn);
+  let kind = r < wRoam ? 'roam' : (r < wRoam + wFloor ? 'floor' : 'furn');
+  if (kind === 'roam') {
+    const tgt = catPickRoamTarget();
+    if (tgt) { catStartRoute('roam', tgt); return; }
+    kind = 'floor';
+  }
+  if (kind === 'floor') {
+    const all = CAT_LOUNGE.filter(s => !CAT.lastLounge || s.id !== CAT.lastLounge.id);
+    const scored = all.map(s => { const r = catBfs(CAT.node, s.node); return { s, d: r ? r.length : 99 }; }).sort((a, b) => a.d - b.d);
+    const near = scored.slice(0, Math.min(3, scored.length));
+    const sp = (near[Math.floor(Math.random() * near.length)] || { s: CAT_LOUNGE[0] }).s;
+    CAT.pendingLounge = sp;
+    catStartRoute('floor', sp.node);
+    return;
+  }
+  let pool = Object.values(CAT_FURN).filter(f => f.id !== CAT.lastFurn);
+  if (!pool.length) pool = Object.values(CAT_FURN);
+  const fsc = pool.map(f => { const r = catBfs(CAT.node, f.base); return { f, d: r ? r.length : 99 }; }).sort((a, b) => a.d - b.d);
+  const fnear = fsc.slice(0, Math.min(2, fsc.length)).map(e => ({ f: e.f, w: e.f.weight * (e.d === 0 ? 4 : (e.d === 1 ? 1.8 : 1)) }));
+  let tw = 0; fnear.forEach(e => tw += e.w);
+  let rr2 = Math.random() * tw, pick = fnear[0].f;
+  for (const e of fnear) { rr2 -= e.w; if (rr2 <= 0) { pick = e.f; break; } }
+  CAT.pendingFurn = pick;
+  catStartRoute('furn', pick.base);
+}
+
+function catUpdateState(dt) {
+  switch (CAT.state) {
+    case 'pause':
+      CAT.timer -= dt;
+      if (CAT.timer <= 0) catDecide();
+      break;
+    case 'walk': {
+      const tgt = CAT.path[0];
+      if (!tgt) { catOnArrive(); break; }
+      const dx = tgt.x - CAT.x, dz = tgt.z - CAT.z, dist = Math.hypot(dx, dz);
+      if (dist < 0.032) {
+        CAT.x = tgt.x; CAT.z = tgt.z;
+        CAT.path.shift();
+        if (!CAT.path.length) catOnArrive();
+        break;
+      }
+      const ang = Math.atan2(dx, dz);
+      CAT.yaw = approachAngle(CAT.yaw, ang, 4.4 * dt);
+      let diff = Math.abs(CAT.yaw - ang) % (Math.PI * 2); if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      const sp = CAT.walkSpeed * (diff > 0.75 ? 0.35 : 1) * (dist < 0.12 ? 0.65 : 1);
+      const step = Math.min(dist, sp * dt);
+      CAT.x += Math.sin(CAT.yaw) * step; CAT.z += Math.cos(CAT.yaw) * step;
+      CAT.phase += step * 21.0;
+      CAT.walkK += (1 - CAT.walkK) * Math.min(1, dt * 8);
+      break;
+    }
+    case 'floor_lie':
+      CAT.lieT += dt; CAT.timer -= dt;
+      CAT.yaw = approachAngle(CAT.yaw, CAT.lieYaw, 3.8 * dt);
+      if (CAT.timer <= 0) {
+        CAT.state = 'pause'; CAT.timer = 0.55 + Math.random() * 0.5; CAT.idlePh = Math.random() * 6.28;
+        CAT.activity = null; CAT.curLounge = null; CAT.lastKind = 'floor';
+        catRecord({ t: +CAT.clock.toFixed(1), ev: 'stand_up' });
+      }
+      break;
+    case 'jump_up': {
+      const j = CAT.jump; j.t += dt;
+      const k = Math.min(1, j.t / j.dur), ks = k * k * (3 - 2 * k);
+      CAT.x = j.from.x + (j.to.x - j.from.x) * ks;
+      CAT.z = j.from.z + (j.to.z - j.from.z) * ks;
+      CAT.y = j.from.y + (j.to.y - j.from.y) * ks + Math.sin(Math.PI * k) * 0.17;
+      if (k > 0.62) CAT.yaw = lerpAngle(CAT.yaw, j.furn.yaw, Math.min(1, dt * 7));
+      if (k >= 1) {
+        CAT.x = j.to.x; CAT.z = j.to.z; CAT.y = j.to.y; CAT.yaw = j.furn.yaw;
+        CAT.node = j.base; CAT.curFurn = j.furn; CAT.lieT = 0; CAT.loungePh = Math.random() * 6.28;
+        CAT.timer = j.furn.lieMin + Math.random() * (j.furn.lieMax - j.furn.lieMin);
+        CAT.state = 'furn_lie'; CAT.lastKind = 'furn'; CAT.jump = null;
+        CAT.stats.furnLie[j.furn.id]++;
+        catRecord({ t: +CAT.clock.toFixed(1), ev: 'furn_lie:' + j.furn.id, dur: +CAT.timer.toFixed(1) });
+      }
+      break;
+    }
+    case 'furn_lie':
+      CAT.lieT += dt; CAT.timer -= dt;
+      if (CAT.timer <= 0) catStartJumpDown();
+      break;
+    case 'jump_down': {
+      const j = CAT.jump; j.t += dt;
+      const k = Math.min(1, j.t / j.dur), ks = k * k * (3 - 2 * k);
+      CAT.x = j.from.x + (j.to.x - j.from.x) * ks;
+      CAT.z = j.from.z + (j.to.z - j.from.z) * ks;
+      CAT.y = j.from.y + (j.to.y - j.from.y) * Math.pow(k, 1.45) + Math.sin(Math.PI * k) * 0.045;
+      if (k >= 1) {
+        CAT.x = j.to.x; CAT.z = j.to.z; CAT.y = 0; CAT.node = j.base;
+        CAT.jump = null; CAT.curFurn = null;
+        CAT.state = 'pause'; CAT.timer = 0.55 + Math.random() * 0.5; CAT.idlePh = Math.random() * 6.28;
+        CAT.activity = null; CAT.lastKind = 'furn';
+        catRecord({ t: +CAT.clock.toFixed(1), ev: 'landed:' + j.base });
+      }
+      break;
+    }
+  }
+}
+
+function catSetTail(mode, t, phase) {
+  const J = CAT.tailJ;
+  if (mode === 'walk') {
+    const w = t * 2.5 + (phase || 0) * 0.35;
+    const xs = [1.02 + 0.04 * Math.sin(w * 2), -0.16, -0.20, -0.20, -0.18, -0.14, -0.08];
+    const ys = [0.18 * Math.sin(w), 0.15 * Math.sin(w - 0.5), 0.16 * Math.sin(w - 1.0), 0.15 * Math.sin(w - 1.5), 0.14 * Math.sin(w - 2.0), 0.12 * Math.sin(w - 2.4), 0.14 * Math.sin(w - 2.8)];
+    J.forEach((j, i) => j.rotation.set(xs[i], ys[i], 0));
+  } else if (mode === 'idle') {
+    const w = t * 1.4;
+    const xs = [1.20, -0.14, -0.18, -0.20, -0.18, -0.10, 0.05];
+    const ys = [0.22 * Math.sin(w), 0.17 * Math.sin(w - 0.45), 0.17 * Math.sin(w - 0.9), 0.16 * Math.sin(w - 1.35), 0.15 * Math.sin(w - 1.8), 0.13 * Math.sin(w - 2.2), 0.16 * Math.sin(w - 2.6)];
+    J.forEach((j, i) => j.rotation.set(xs[i], ys[i], 0));
+  } else if (mode === 'loaf') {
+    const w = t * 0.55;
+    const xs = [-0.12, 0, 0, 0, 0, 0, 0];
+    const ys = [-0.45, -0.55, -0.62, -0.62, -0.55, -0.45, -0.35];
+    J.forEach((j, i) => {
+      const yy = ys[i] + (i >= 3 ? 0.05 * Math.sin(w - i * 0.5) : 0);
+      j.rotation.set(xs[i], yy, 0);
+    });
+  } else if (mode === 'jump') {
+    const xs = [1.34, -0.10, -0.08, -0.06, -0.04, -0.02, 0.02];
+    const ys = [0.10 * Math.sin(t * 7), 0.08 * Math.sin(t * 7 - 0.4), 0.08 * Math.sin(t * 7 - 0.8), 0.07 * Math.sin(t * 7 - 1.2), 0.06 * Math.sin(t * 7 - 1.6), 0.05 * Math.sin(t * 7 - 2.0), 0.06 * Math.sin(t * 7 - 2.4)];
+    J.forEach((j, i) => j.rotation.set(xs[i], ys[i], 0));
+  }
+}
+
+/* 按归一化姿态 P 应用到骨架（纯函数，无状态机依赖） */
+function catApplyPose(P, t, eyeOpen) {
+  const G = CAT, rig = G.rig, leg = G.legs;
+  rig.rotation.set(0, 0, 0); rig.scale.set(1, 1, 1); rig.position.y = 0;
+  if (P.mode === 'stand') {
+    G.standBody.visible = true; G.legsStand.visible = true; G.loafBody.visible = false; G.legsLoaf.visible = false;
+    const wk = P.walkK || 0;
+    const s = Math.sin(P.phase), bob = Math.abs(Math.sin(P.phase)) * 0.009 * wk;
+    G.standBody.position.y = bob;
+    G.standBody.rotation.z = s * 0.018 * wk;
+    const sw = s * 0.50 * wk, sw2 = -sw;
+    leg.FL.root.rotation.x = -sw;      leg.FR.root.rotation.x = -sw2;
+    leg.HL.root.rotation.x = -sw2 * 0.92; leg.HR.root.rotation.x = -sw * 0.92;
+    leg.FL.shin.rotation.x = Math.max(0, sw) * 1.15;   leg.FR.shin.rotation.x = Math.max(0, sw2) * 1.15;
+    leg.HL.shin.rotation.x = Math.max(0, sw2) * 1.05;  leg.HR.shin.rotation.x = Math.max(0, sw) * 1.05;
+    G.head.position.set(0, 0.362 + bob + P.headDrop, 0.195);
+    G.head.rotation.set(P.lookPitch + Math.sin(P.phase * 2) * 0.015 * wk, P.lookYaw + Math.sin(P.phase) * 0.035 * wk, P.headTilt);
+    G.tailBase.position.set(0, 0.300 + bob, -0.188);
+    catSetTail(P.tailMode || 'idle', t, P.phase);
+    G.tag.position.y = 0.74 + bob * 0.6 + Math.sin(t * 1.6) * 0.008;
+  } else if (P.mode === 'loaf') {
+    G.standBody.visible = false; G.legsStand.visible = false; G.loafBody.visible = true; G.legsLoaf.visible = true;
+    const br = 1 + Math.sin(t * 1.65 + 0.5) * 0.014 * (P.breathe || 0);
+    G.loafBody.scale.set(1, br, 1);
+    G.head.position.set(0, 0.238 + P.headDrop + Math.sin(t * 1.65 + 0.5) * 0.004 * (P.breathe || 0), 0.185);
+    G.head.rotation.set(P.lookPitch, P.lookYaw, P.headTilt);
+    G.tailBase.position.set(-0.004, 0.052, -0.162);
+    catSetTail('loaf', t, 0);
+    G.tag.position.y = 0.47 + Math.sin(t * 1.6) * 0.006;
+  } else { // jump
+    G.standBody.visible = true; G.legsStand.visible = true; G.loafBody.visible = false; G.legsLoaf.visible = false;
+    const k = P.jumpK || 0, up = P.jumpUp !== false;
+    const flight = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, k))), 0.65);
+    const crouch = up ? Math.max(0, 1 - k / 0.16) : (Math.max(0, (k - 0.88) / 0.12) + Math.max(0, 1 - k / 0.10) * 0.45);
+    rig.scale.set(1 - 0.03 * flight, 1 + 0.055 * flight - 0.07 * Math.min(1, crouch), 1 + 0.04 * flight);
+    rig.rotation.x = (up ? -0.26 : 0.05) * flight;
+    G.standBody.position.y = 0;
+    leg.FL.root.rotation.x = -0.95 * flight + 0.15 * crouch * 0; leg.FR.root.rotation.x = -0.80 * flight;
+    leg.FL.shin.rotation.x = 0.85 * flight; leg.FR.shin.rotation.x = 0.70 * flight;
+    leg.HL.root.rotation.x = 0.85 * flight + 0.35 * crouch * 0; leg.HR.root.rotation.x = 0.95 * flight;
+    leg.HL.shin.rotation.x = -0.35 * flight; leg.HR.shin.rotation.x = -0.45 * flight;
+    G.head.position.set(0, 0.362, 0.195);
+    G.head.rotation.set(-0.16 * flight + P.lookPitch, P.lookYaw, 0);
+    G.tailBase.position.set(0, 0.300, -0.188);
+    catSetTail('jump', t, 0);
+    G.tag.position.y = 0.74 + 0.03 * flight;
+  }
+  // 耳朵偶尔轻抖
+  const twL = Math.max(0, Math.sin(t * 1.13 + 0.7) - 0.965) * 9;
+  const twR = Math.max(0, Math.sin(t * 0.87 + 2.4) - 0.972) * 9;
+  G.earL.rotation.z = 0.30 + twL * 0.045; G.earL.rotation.x = -0.13 - twL * 0.03;
+  G.earR.rotation.z = -0.30 - twR * 0.045; G.earR.rotation.x = -0.13 - twR * 0.03;
+  // 眼睛开合（眨眼 / 打盹半闭）
+  for (const eg of G.eyes) eg.scale.y = eyeOpen;
+  // 气泡跟随名牌上方
+  G.bubble.position.y = G.tag.position.y + 0.25;
+}
+
+function catBuildPoseFromState(t) {
+  const P = CAT.pose;
+  P.mode = 'stand'; P.walkK = 0; P.phase = CAT.phase; P.lookYaw = 0; P.lookPitch = 0; P.headTilt = 0;
+  P.tailMode = 'idle'; P.breathe = 0; P.headDrop = 0; P.jumpK = 0; P.jumpUp = true;
+  const ph = CAT.loungePh || 0;
+  switch (CAT.state) {
+    case 'pause': {
+      const ip = CAT.idlePh || 0;
+      P.lookYaw = Math.sin(t * 0.85 + ip) * 0.36;
+      P.lookPitch = 0.02 + Math.sin(t * 0.6 + ip * 1.7) * 0.05;
+      P.headTilt = Math.sin(t * 0.72 + ip) * 0.06;
+      P.tailMode = 'idle';
+      break;
+    }
+    case 'walk':
+      P.walkK = CAT.walkK; P.tailMode = 'walk';
+      P.lookYaw = Math.sin(t * 1.1) * 0.07; P.lookPitch = 0.015;
+      break;
+    case 'floor_lie':
+      if (CAT.lieT > 0.12) {
+        P.mode = 'loaf'; P.breathe = 1; P.tailMode = 'loaf'; P.headDrop = 0;
+        P.lookYaw = Math.sin(t * 0.55 + ph) * 0.32;
+        P.lookPitch = 0.03 + Math.sin(t * 0.40 + ph * 1.3) * 0.035;
+        P.headTilt = Math.sin(t * 0.48 + ph) * 0.06;
+      } else { P.tailMode = 'idle'; }
+      break;
+    case 'furn_lie':
+      P.mode = 'loaf'; P.breathe = 1; P.tailMode = 'loaf'; P.headDrop = -0.012;
+      P.lookYaw = Math.sin(t * 0.36 + ph) * 0.20;
+      P.lookPitch = 0.10 + Math.sin(t * 0.30 + ph * 1.4) * 0.03;
+      P.headTilt = 0.04 + Math.sin(t * 0.26 + ph) * 0.05;
+      break;
+    case 'jump_up':
+    case 'jump_down':
+      P.mode = 'jump'; P.jumpK = Math.min(1, CAT.jump.t / CAT.jump.dur); P.jumpUp = (CAT.state === 'jump_up'); P.tailMode = 'jump';
+      break;
+  }
+  return P;
+}
+
+function updateCat(now) {
+  if (!CAT) return;
+  if (!CAT.lastT) CAT.lastT = now;
+  const dt = Math.min(0.05, Math.max(0.001, (now - CAT.lastT) / 1000));
+  CAT.lastT = now;
+  if (CAT.talkT > 0) { CAT.talkT -= dt; if (CAT.talkT <= 0) CAT.bubble.visible = false; }
+  if (CAT.locked) {
+    catApplyPose(CAT.previewPose || catBuildPoseFromState(CAT.clock), CAT.clock, CAT.eyeOpen);
+    CAT.root.position.set(CAT.x, CAT.y, CAT.z); CAT.root.rotation.y = CAT.yaw;
+    return;
+  }
+  CAT.clock += dt;
+  catUpdateState(dt);
+  // 眨眼与打盹眼睑
+  CAT.blinkNext -= dt;
+  if (CAT.blinkNext <= 0) { CAT.blinkNext = 2.0 + Math.random() * 3.6; CAT.blinkT = 0.13; }
+  let blink = 0;
+  if (CAT.blinkT > 0) { CAT.blinkT -= dt; blink = Math.sin(Math.max(0, Math.min(1, CAT.blinkT / 0.13)) * Math.PI); }
+  const baseOpen = CAT.state === 'furn_lie' ? 0.50 : (CAT.state === 'floor_lie' ? 0.92 : 1.0);
+  const eyeTgt = baseOpen * (1 - 0.95 * blink);
+  CAT.eyeOpen += (eyeTgt - CAT.eyeOpen) * Math.min(1, dt * 16);
+  const P = catBuildPoseFromState(CAT.clock);
+  catApplyPose(P, CAT.clock, CAT.eyeOpen);
+  CAT.root.position.set(CAT.x, CAT.y, CAT.z); CAT.root.rotation.y = CAT.yaw;
+  if (CAT.walkK) CAT.walkK = CAT.walkK; // state walk 中 walkK 由 catUpdateState 平滑；离开后复位
+  if (CAT.state !== 'walk') CAT.walkK = 0;
+}
+
+/* 点击猫咪：冒个对话气泡（「喵～」等） */
+const _catBubbleCache = {};
+function catOnClick() {
+  const lines = ['喵～', '喵呜～', '呼噜呼噜…', '哆哆在这儿～'];
+  let idx = Math.floor(Math.random() * lines.length);
+  if (idx === CAT.lastTalk) idx = (idx + 1) % lines.length;
+  CAT.lastTalk = idx;
+  const text = lines[idx];
+  if (!_catBubbleCache[text]) _catBubbleCache[text] = catBubbleTexture(text);
+  CAT.bubble.material.map = _catBubbleCache[text];
+  CAT.bubble.material.needsUpdate = true;
+  CAT.bubble.visible = true; CAT.talkT = 1.9;
+}
+function catPick(clientX, clientY) {
+  if (!CAT || !CAT.root.visible) return false;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((clientX - r.left) / r.width) * 2 - 1;
+  ndc.y = -((clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.intersectObject(CAT.root, true).length > 0;
+}
+
+/* 测试 / 调试接口 */
+function catPreviewPose(p) {
+  const base = {
+    mode: 'stand', walkK: 0, phase: p.phase ?? 0, lookYaw: p.lookYaw ?? 0, lookPitch: p.lookPitch ?? 0,
+    headTilt: p.headTilt ?? 0, tailMode: p.tailMode || 'idle', breathe: 0, headDrop: p.headDrop ?? 0,
+    jumpK: p.k ?? 0.5, jumpUp: p.up !== false
+  };
+  if (p.state === 'walk') return Object.assign(base, { mode: 'stand', walkK: 1, phase: p.phase ?? 1.25, tailMode: 'walk' });
+  if (p.state === 'loaf') return Object.assign(base, { mode: 'loaf', breathe: 1, tailMode: 'loaf', headDrop: p.headDrop ?? 0 });
+  if (p.state === 'jump') return Object.assign(base, { mode: 'jump', jumpK: p.k ?? 0.5, jumpUp: p.up !== false, tailMode: 'jump' });
+  if (p.state === 'idle') return Object.assign(base, { mode: 'stand', tailMode: 'idle' });
+  return base;
+}
+window.__cat = {
+  data: CAT, nodes: CAT_NODES, floorSpots: CAT_LOUNGE, furns: CAT_FURN,
+  info() {
+    return {
+      state: CAT.state, activity: CAT.activity, node: CAT.node, dest: CAT.dest,
+      px: +(CAT.x / S + CX).toFixed(1), py: +(CAT.z / S + CY).toFixed(1),
+      x: +CAT.x.toFixed(3), y: +CAT.y.toFixed(3), z: +CAT.z.toFixed(3), yaw: +CAT.yaw.toFixed(3),
+      furn: CAT.curFurn ? CAT.curFurn.id : (CAT.jump && CAT.jump.furn ? CAT.jump.furn.id : null),
+      lounge: CAT.curLounge ? CAT.curLounge.id : null,
+      status: catStatusText(), stats: CAT.stats, errs: (window.__errs || []).slice(0, 4)
+    };
+  },
+  preview(p) {
+    CAT.locked = true;
+    CAT.previewPose = catPreviewPose(p);
+    CAT.x = X(p.px); CAT.z = Z(p.py); CAT.y = p.y || 0; CAT.yaw = p.yaw ?? 0;
+    CAT.eyeOpen = p.eyeOpen ?? 1;
+    if (p.talk) { CAT.bubble.material.map = catBubbleTexture(p.talk); CAT.bubble.material.needsUpdate = true; CAT.bubble.visible = true; CAT.talkT = 99; }
+    else { CAT.bubble.visible = false; CAT.talkT = 0; }
+    CAT.clock = p.t ?? 1.3;
+    catApplyPose(CAT.previewPose, CAT.clock, CAT.eyeOpen);
+    CAT.root.position.set(CAT.x, CAT.y, CAT.z); CAT.root.rotation.y = CAT.yaw;
+    return this.info();
+  },
+  unlock() { CAT.locked = false; CAT.previewPose = null; CAT.lastT = performance.now(); CAT.bubble.visible = false; CAT.talkT = 0; },
+  teleport(nodeId, state) {
+    const n = CAT_NODES[nodeId]; if (!n) return false;
+    CAT.x = n.x; CAT.z = n.z; CAT.y = 0; CAT.node = nodeId; CAT.path = []; CAT.dest = null;
+    CAT.activity = null; CAT.pendingLounge = null; CAT.pendingFurn = null; CAT.curLounge = null; CAT.curFurn = null; CAT.jump = null;
+    CAT.state = state || 'pause'; CAT.timer = 0.8; CAT.locked = false; CAT.lastT = performance.now();
+    CAT.root.position.set(CAT.x, CAT.y, CAT.z); return true;
+  },
+  force(kind, target) {
+    CAT.path = []; CAT.dest = null; CAT.activity = null; CAT.pendingLounge = null; CAT.pendingFurn = null;
+    if (kind === 'roam') { const tgt = target || catPickRoamTarget(); if (tgt) catStartRoute('roam', tgt); return tgt; }
+    if (kind === 'floor') {
+      const sp = target ? CAT_LOUNGE.find(s => s.id === target) : CAT_LOUNGE.find(s => s.id !== (CAT.lastLounge && CAT.lastLounge.id));
+      if (!sp) return false; CAT.pendingLounge = sp; catStartRoute('floor', sp.node); return sp.id;
+    }
+    if (kind === 'furn') {
+      const f = target ? CAT_FURN[target] : Object.values(CAT_FURN)[0]; if (!f) return false;
+      CAT.pendingFurn = f; catStartRoute('furn', f.base); return f.id;
+    }
+    return false;
+  },
+  forceStateAt(nodeId, kind, furnId) {
+    const n = CAT_NODES[nodeId]; if (!n) return false;
+    CAT.x = n.x; CAT.z = n.z; CAT.y = 0; CAT.node = nodeId; CAT.path = [];
+    if (kind === 'sofa' || kind === 'masterBed' || kind === 'secondBed') {
+      const f = CAT_FURN[kind]; catStartJumpUp(f); return true;
+    }
+    return false;
+  }
+};
 
 /* 初始：饱腹最缺 → 先去烧饭做菜（之后按需求自己循环） */
 decideNext();
