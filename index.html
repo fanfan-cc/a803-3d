@@ -4846,6 +4846,7 @@ CYL(7510, 5665, 12, 0.03, M(PAL.brass, { r: 0.4, m: 0.7 }), 0.92, 12);
     [6390.5, 4114, 0], [6844.5, 4114, 0],           // 北侧两张，朝南（1.8m 桌面 1/4、3/4 处）
     [6390.5, 4554, Math.PI], [6844.5, 4554, Math.PI] // 南侧两张，朝北
   ];
+  const diningChairs = [];
   for (const [cx, cy, cry] of chairDefs) {
     const g = new THREE.Group();
     const addBox = (w, h, d, mat, px, py, pz) => {
@@ -4878,7 +4879,19 @@ CYL(7510, 5665, 12, 0.03, M(PAL.brass, { r: 0.4, m: 0.7 }), 0.92, 12);
     g.position.set(X(cx), 0, Z(cy));
     g.rotation.y = cry;
     scene.add(g);
+    diningChairs.push(g);
   }
+  KIT_FX.diningChairs = diningChairs;
+  // 供「吃饭」动作做拉开/推回动画：北侧西边第一张（eat 锚点对应的椅子）
+  const eatChair = diningChairs[0];
+  KIT_FX.diningChair = {
+    group: eatChair,
+    baseX: eatChair.position.x,
+    baseY: eatChair.position.y,
+    baseZ: eatChair.position.z,
+    ry: eatChair.rotation.y,
+    slide: 0,
+  };
 }
 
 /* ================= 生活阳台 ================= */
@@ -6006,6 +6019,15 @@ const RESIDENT_CHAIR_Y = 0.475;  // 餐椅坐面高（seatWood 中心 0.450 + �
 const RESIDENT_SOFA_Y  = 0.504;  // 沙发坐垫顶面高（0.430 + 半厚 0.074）
 const RESIDENT_BED_Y   = 0.665 + 0.117 * CC_SCALE;  // 仰躺 root 高度 = 被面 0.665 + 缩放后的背部半厚
 const RESIDENT_CHAIR_ROOT = RESIDENT_CHAIR_Y - (0.775 + CC_HEEL_LIFT) * CC_SCALE;  // 坐餐椅（随缩放重算）
+const DINING_CHAIR_PULL = 0.30;  // 「吃饭」拉开餐椅的距离（米，沿椅子局部 -Z 远离桌面）
+function setDiningChairSlide(v) {
+  const dc = KIT_FX && KIT_FX.diningChair;
+  if (!dc || !dc.group) return;
+  const s = Math.max(0, Math.min(0.36, v || 0));
+  dc.slide = s;
+  dc.group.position.x = dc.baseX - Math.sin(dc.ry || 0) * s;
+  dc.group.position.z = dc.baseZ - Math.cos(dc.ry || 0) * s;
+}
 const RESIDENT_SOFA_ROOT  = RESIDENT_SOFA_Y  - (0.775 + CC_HEEL_LIFT) * CC_SCALE;  // 坐沙发（随缩放重算）
 const RESIDENT_SPEED   = 1.35 * CC_SCALE;   // 走路速度 m/s（按腿长等比缩小，步幅不飘）
 
@@ -6275,6 +6297,9 @@ function buildResident() {
     set('RightArm', p.armRx || 0, 0, p.armRz === undefined ? CC_ARM_ADDUCT : p.armRz, true);
     set('LeftForeArm',  p.elbowL === undefined ? -0.10 : p.elbowL, 0, 0, true);
     set('RightForeArm', p.elbowR === undefined ? -0.10 : p.elbowR, 0, 0, true);
+    // 前臂旋前/旋后（绕前臂骨长轴），用于扶椅背等需要掌心朝下的姿态
+    if (p.twistL) B.LeftForeArm.quaternion.multiply(_qA.setFromAxisAngle(_AY, p.twistL));
+    if (p.twistR) B.RightForeArm.quaternion.multiply(_qA.setFromAxisAngle(_AY, p.twistR));
     if (rig.lids) rig.lids.visible = (p.eye !== undefined && p.eye < 0.6);
     if (rig.headBone) rig.headBone.getWorldPosition(rig.headWorld);
   }
@@ -6567,6 +6592,131 @@ function poseSitEdge(t) {
     hipL: -1.46, hipR: -1.46, hipLz: 0.075, hipRz: -0.075,
     kneeL: 1.32, kneeR: 1.28, footL: 0.20, footR: 0.16,
     armLx: -0.28, armLz: -0.23, elbowL: -0.62, armRx: -0.28, armRz: 0.23, elbowR: -0.62, eye: 1 };
+}
+
+function poseStretch(t, dur) {
+  // 睡醒站在床边伸懒腰：双臂举过头顶、脊背舒展后仰、仰头轻闭眼打哈欠，再慢慢放下
+  dur = dur || 2.15;
+  const u = Math.max(0, Math.min(1, t / dur));
+  const rise = mealKf(u, [[0, 0], [0.17, 0.86], [0.25, 1], [0.68, 1], [0.95, 0.05], [1, 0]]);
+  const settleK = mealKf(u, [[0, 0], [0.23, 1], [0.68, 1], [0.95, 0.05], [1, 0]]);
+  const yawn = Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.18) / 0.62)));
+  const sway = Math.sin(u * Math.PI * 2.1) * 0.05 * settleK;
+  const br = Math.sin(u * Math.PI * 3.0) * 0.012 * settleK;
+  return { relFrame: true,
+    spineX: 0.25 * settleK + 0.02 * rise,
+    spineY: 0.02 * sway, spineZ: sway,
+    headX: -0.25 * yawn - 0.03 * rise,
+    headY: 0.07 * Math.sin(u * 5.0) * settleK, headZ: 0.08 * settleK,
+    hipL: -0.03, hipR: 0.03, hipLz: 0.025, hipRz: -0.025,
+    kneeL: 0.06 + 0.02 * settleK, kneeR: 0.05 + 0.02 * settleK,
+    footL: 0.05 * settleK, footR: 0.03 * settleK,
+    armLx: 2.34 * rise + 0.04 * br, armRx: 2.34 * rise - 0.04 * br,
+    armLz: -0.18, armRz: 0.18,
+    elbowL: -0.12 + 0.26 * rise, elbowR: -0.12 + 0.26 * rise,
+    bob: 0.016 * settleK + 0.004 * br,
+    eye: 1,
+  };
+}
+
+function poseEatChairHold(t, dur, push) {
+  // 站在餐椅后双手扶住椅背：pull 时后仰发力拉出，push 时前倾发力推回
+  dur = dur || 0.92;
+  const u = Math.max(0, Math.min(1, t / dur));
+  const reach = mealKf(u, [[0, 0], [0.20, 1], [0.80, 1], [1, 0]]);
+  const effort = mealKf(u, [[0, 0], [0.20, 0], [0.33, 1], [0.72, 1], [0.86, 0], [1, 0]]);
+  const lean = push ? -0.26 * effort : 0.12 * effort;   // 负=前倾，正=后仰
+  const br = Math.sin(u * Math.PI * 2) * 0.02;
+  const pArm = push ? effort : 0;   // 推椅时上身前倾，手臂略收低，让手仍压在椅背上沿
+  return { relFrame: true,
+    spineX: -0.05 * reach + lean + br,
+    spineY: 0.02 * reach, spineZ: 0.02 * effort * (push ? 1 : -1),
+    headX: 0.06 * reach - 0.03 * effort, headY: 0.02 * Math.sin(u * 3.1),
+    hipL: -0.04 * reach - (push ? 0.10 : 0.14) * effort,
+    hipR: -0.04 * reach - (push ? 0.10 : 0.14) * effort,
+    hipLz: 0.03, hipRz: -0.03,
+    kneeL: 0.06 + (push ? 0.16 : 0.24) * effort,
+    kneeR: 0.05 + (push ? 0.14 : 0.22) * effort,
+    footL: 0.06 * effort, footR: 0.04 * effort,
+    armLx: (-0.74 + 0.42 * pArm) * reach, armRx: (-0.74 + 0.42 * pArm) * reach,
+    armLz: -(0.30 + 0.17 * reach), armRz: 0.30 + 0.17 * reach,
+    elbowL: -0.98 * reach, elbowR: -0.98 * reach,
+    twistL: 1.30 * reach, twistR: -1.30 * reach,
+    bob: push ? 0.005 * effort : -0.004 * effort,
+    eye: 1,
+  };
+}
+
+const EAT_SIT_POSE = Object.assign({}, RESIDENT_ZERO, {
+  relFrame: true,
+  spineX: 0.03, headX: 0.04,
+  hipL: -1.50, hipR: -1.50, hipLz: 0.06, hipRz: -0.06, kneeL: 1.50, kneeR: 1.50,
+  armLx: 0.16, armLz: -0.22, elbowL: 0.62,
+  armRx: 0.16, armRz: 0.22, elbowR: 0.62,
+});
+
+function poseEatSitDown(w) {
+  // w 已经是缓动后的 0..1；起身/坐下过程中略向前倾并抬手保持平衡
+  const o = lerpResidentPose(RESIDENT_ZERO, EAT_SIT_POSE, w);
+  const arc = Math.sin(Math.PI * w);
+  o.spineX -= 0.22 * arc;
+  o.armLx += 0.22 * arc; o.armRx += 0.22 * arc;
+  o.relFrame = true;
+  return o;
+}
+
+function poseEatStandUp(w) {
+  const o = lerpResidentPose(EAT_SIT_POSE, RESIDENT_ZERO, w);
+  const arc = Math.sin(Math.PI * w);
+  o.spineX -= 0.20 * arc;
+  o.armLx += 0.16 * arc; o.armRx += 0.16 * arc;
+  o.relFrame = true;
+  return o;
+}
+
+function poseEatSeated(t) {
+  const br = Math.sin((t || 0) * 1.9);
+  return Object.assign({}, EAT_SIT_POSE, {
+    spineX: EAT_SIT_POSE.spineX + 0.012 * br,
+    headX: EAT_SIT_POSE.headX + 0.010 * Math.sin((t || 0) * 1.1),
+    bob: 0,
+  });
+}
+
+function smoothStep01(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+
+function polyPathSample(pts, u) {
+  if (!pts || pts.length < 2) return null;
+  const segs = []; let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const dx = pts[i + 1].x - pts[i].x, dz = pts[i + 1].z - pts[i].z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-5) continue;
+    segs.push({ ax: pts[i].x, az: pts[i].z, bx: pts[i + 1].x, bz: pts[i + 1].z, len, yaw: Math.atan2(dx, dz) });
+    total += len;
+  }
+  if (!segs.length) return { x: pts[0].x, z: pts[0].z, yaw: null };
+  const d = Math.max(0, Math.min(1, u)) * total;
+  let acc = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (d <= acc + s.len || i === segs.length - 1) {
+      const t = s.len > 1e-5 ? Math.max(0, Math.min(1, (d - acc) / s.len)) : 1;
+      const x = s.ax + (s.bx - s.ax) * t, z = s.az + (s.bz - s.az) * t;
+      let yaw = s.yaw;
+      const tf = 0.26;
+      if (t < tf && i > 0) yaw = lerpAngle(segs[i - 1].yaw, s.yaw, smoothStep01(t / tf));
+      else if (t > 1 - tf && i < segs.length - 1) yaw = lerpAngle(s.yaw, segs[i + 1].yaw, smoothStep01((t - (1 - tf)) / tf));
+      return { x, z, yaw };
+    }
+    acc += s.len;
+  }
+}
+
+function polyPathDur(pts, speed) {
+  let d = 0;
+  for (let i = 0; i < pts.length - 1; i++) d += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+  return Math.max(0.35, d / (speed || 1.0));
 }
 
 /* —— 做饭—吃饭—收拾 动作链的程序化姿态（配合厨房门/火焰/食材道具） —— */
@@ -7133,7 +7283,7 @@ function startMealChain() {
     snapToStand(sim.action || (sim.settle && sim.settle.action));
     sim.state = 'idle'; sim.settle = null;
   }
-  hideResidentProps(); resetMeal();
+  hideResidentProps(); resetMeal(); setDiningChairSlide(0);
   meal.active = true; meal.eaten = false; meal.panDirty = false; meal.foodState = 'fridge';
   meal.foodIdx = Math.floor(Math.random() * 4);
   meal.branch = Math.random() < 0.5 ? 'oven' : 'stove';
@@ -7213,6 +7363,7 @@ function handleSimPick(hit) {
 
 /* ---------- 状态机 ---------- */
 function snapToStand(id) {
+  setDiningChairSlide(0);
   const sp = RESIDENT_SPOTS[id] || RESIDENT_SPOTS.meal_fridge;
   const a = sp.standW;
   sim.x = a.x; sim.z = a.z; sim.yaw = a.yaw; sim.pitch = 0; sim.baseY = 0;
@@ -7252,6 +7403,29 @@ function startAction(id, fromChain) {
   }
 }
 
+function eatChoreo() {
+  // 以 eat 锚点（北侧西边餐椅）算出一套动作关键点（世界坐标，米）
+  const sp = RESIDENT_SPOTS.eat, p = sp.poseW, s = sp.standW;
+  const dc = (KIT_FX && KIT_FX.diningChair) || { ry: 0 };
+  const ry = dc.ry || 0, sinR = Math.sin(ry), cosR = Math.cos(ry);
+  const pullX = -sinR * DINING_CHAIR_PULL, pullZ = -cosR * DINING_CHAIR_PULL;
+  const cx = p.x + pullX, cz = p.z + pullZ;             // 拉出后的椅子中心
+  const key = (x, z, yaw, baseY) => ({ x, z, yaw, pitch: 0, baseY: baseY || 0 });
+  const gap = Math.hypot(s.x - p.x, s.z - p.z) || 0.424; // 站位在椅后的距离
+  const back = key(cx + (s.x - p.x), cz + (s.z - p.z), s.yaw, 0);
+  const front = key(cx + sinR * 0.24, cz + cosR * 0.24, p.yaw, 0);   // 椅前（座沿 0.18 + 0.06）
+  const sideX = cx - cosR * 0.36, sideZ = cz + sinR * 0.36;          // 椅子西侧绕行点
+  const p1 = { x: sideX, z: back.z + 0.05 };
+  const p2 = { x: sideX, z: front.z + 0.03 };
+  return {
+    stand: key(s.x, s.z, s.yaw, 0), back, front,
+    sitOut: key(cx, cz, p.yaw, p.rootY),
+    sitIn: key(p.x, p.z, p.yaw, p.rootY),
+    pathBack: [{ x: back.x, z: back.z }, p1, p2, { x: front.x, z: front.z }],
+    pathFront: [{ x: front.x, z: front.z }, p2, p1, { x: back.x, z: back.z }],
+  };
+}
+
 function sleepSitKey() {
   // 床沿落座点：x 对齐躺下时的髋部位置，z 在床沿（站姿点再往床里 0.52m），面朝床外（与站姿朝向相反）
   const sp = RESIDENT_SPOTS.sleep, p = sp.poseW, sw = sp.standW;
@@ -7262,6 +7436,27 @@ function beginSettleDown(id) {
   const sp = RESIDENT_SPOTS[id], p = sp.poseW;
   sim.action = id;
   sim.state = 'settle'; sim.t = 0;
+  if (id === 'eat') {
+    // 吃饭：① 在椅后拉出餐椅并后撤一步 → ② 绕到椅前 → ③ 坐下 → ④ 连人带椅滑回桌边
+    const C = eatChoreo();
+    const pullDur = 0.92, walkDur = polyPathDur(C.pathBack, 1.02), sitDur = 0.58, scootDur = 0.30;
+    sim.settle = {
+      multi: true, dir: 'down', action: id, next: null,
+      dur: pullDur + walkDur + sitDur + scootDur,
+      stages: [
+        { dur: pullDur, blendIn: 0.16, from: C.stand, to: C.back, chair: [0, DINING_CHAIR_PULL],
+          poseFn: (lt) => poseEatChairHold(lt, pullDur, false) },
+        { dur: walkDur, blendIn: 0.15, path: C.pathBack, toYaw: C.sitOut.yaw, chair: [DINING_CHAIR_PULL, DINING_CHAIR_PULL],
+          poseFn: (lt) => poseWalkM(lt) },
+        { dur: sitDur, blendIn: 0.12, from: C.front, to: C.sitOut, chair: [DINING_CHAIR_PULL, DINING_CHAIR_PULL],
+          poseFn: (lt, w) => poseEatSitDown(w) },
+        { dur: scootDur, blendIn: 0.10, from: C.sitOut, to: C.sitIn, chair: [DINING_CHAIR_PULL, 0],
+          poseFn: () => poseEatSeated(0.6) },
+      ],
+    };
+    sim.thought = RESIDENT_ACTIONS[id].thought;
+    return;
+  }
   if (id === 'sleep') {
     // 分段上床：① 转身坐到床沿 → ② 顺势躺下并把腿收上床
     const sit = sleepSitKey();
@@ -7287,14 +7482,38 @@ function beginSettleUp(next) {
   const id = sim.action, sp = RESIDENT_SPOTS[id], a = sp.standW;
   const endT = sim.t;
   sim.state = 'settle'; sim.t = 0;
-  if (id === 'sleep') {
-    // 分段下床：① 起身坐回床沿 → ② 站起并转回面向床
-    const sit = sleepSitKey();
+  if (id === 'eat') {
+    // 吃完：① 连人带椅滑出 → ② 起身站到椅前 → ③ 绕回椅后 → ④ 把椅子推回桌边（顺势站回原位）
+    const C = eatChoreo();
+    const scootDur = 0.30, standDur = 0.58, walkDur = polyPathDur(C.pathFront, 1.02), pushDur = 0.92;
     sim.settle = {
-      multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.55 + 0.52,
+      multi: true, dir: 'up', action: id, next: next || null, endT,
+      dur: scootDur + standDur + walkDur + pushDur,
+      stages: [
+        { dur: scootDur, blendIn: 0.12, from: C.sitIn, to: C.sitOut, chair: [0, DINING_CHAIR_PULL],
+          poseFn: () => poseEatSeated(0.2) },
+        { dur: standDur, blendIn: 0.10, from: C.sitOut, to: C.front, chair: [DINING_CHAIR_PULL, DINING_CHAIR_PULL],
+          poseFn: (lt, w) => poseEatStandUp(w) },
+        { dur: walkDur, blendIn: 0.15, path: C.pathFront, toYaw: C.stand.yaw, chair: [DINING_CHAIR_PULL, DINING_CHAIR_PULL],
+          poseFn: (lt) => poseWalkM(lt) },
+        { dur: pushDur, blendIn: 0.14, from: C.back, to: C.stand, chair: [DINING_CHAIR_PULL, 0],
+          poseFn: (lt) => poseEatChairHold(lt, pushDur, true) },
+      ],
+    };
+    return;
+  }
+  if (id === 'sleep') {
+    // 分段下床：① 起身坐回床沿 → ② 站起并转回面向床 → ③ 在床边站定伸个懒腰
+    const sit = sleepSitKey();
+    const STRETCH_DUR = 2.15;
+    sim.thought = '睡醒啦，先伸个懒腰';
+    sim.settle = {
+      multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.55 + 0.52 + STRETCH_DUR,
       stages: [
         { dur: 0.55, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, baseY: sim.baseY }, to: sit, p0: poseSleep(endT || 0), p1: poseSitEdge(0) },
         { dur: 0.52, from: sit, to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 }, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
+        { dur: STRETCH_DUR, blendIn: 0.14, from: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 }, to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 },
+          poseFn: (lt) => poseStretch(lt, STRETCH_DUR) },
       ],
     };
     return;
@@ -7343,7 +7562,7 @@ function finishAction() {
   } else {
     beginSettleUp(() => {
       if (sim.auto) decideNext();
-      else { sim.thought = '做完啦，等你安排'; }
+      else { sim.thought = (id === 'sleep' ? '伸完懒腰啦，等你安排' : '做完啦，等你安排'); }
     });
   }
 }
@@ -7373,6 +7592,7 @@ function stopSim() {
   sim.path = [];
   hideResidentProps();
   resetMeal();
+  setDiningChairSlide(0);
   if (sim.state === 'walk') {
     const a = sim.onEdge ? sim.onEdge.a : sim.node, b = sim.onEdge ? sim.onEdge.b : sim.node;
     const da = Math.hypot(sim.x - RESIDENT_NODE_W[a].x, sim.z - RESIDENT_NODE_W[a].z);
@@ -7481,20 +7701,43 @@ function updateResident(now) {
     sim.t += dt;
     const st = sim.settle;
     if (st.multi) {
-      // 分段过渡（上床 / 下床）：按阶段依次插值
-      let acc = 0, stg = st.stages[st.stages.length - 1], k = 1;
-      for (const s of st.stages) {
-        if (sim.t <= acc + s.dur) { stg = s; k = Math.max(0, Math.min(1, (sim.t - acc) / s.dur)); break; }
+      // 分段过渡（上床 / 下床 / 吃饭拉椅推椅）：按阶段依次插值，支持路径点、餐椅滑移与分段姿态
+      let acc = 0, idx = st.stages.length - 1, lt = 0;
+      for (let i = 0; i < st.stages.length; i++) {
+        const s = st.stages[i];
+        if (sim.t <= acc + s.dur || i === st.stages.length - 1) { idx = i; lt = Math.max(0, Math.min(s.dur, sim.t - acc)); break; }
         acc += s.dur;
       }
-      if (sim.t >= st.dur) k = 1;
+      const stg = st.stages[idx];
+      if (st._si !== idx) { st._si = idx; st._snap = captureSnap(); st._yaw0 = sim.yaw; }
+      const k = stg.dur > 0 ? Math.max(0, Math.min(1, lt / stg.dur)) : 1;
       const w = k * k * (3 - 2 * k);
-      sim.x = stg.from.x + (stg.to.x - stg.from.x) * w;
-      sim.z = stg.from.z + (stg.to.z - stg.from.z) * w;
-      sim.yaw = lerpAngle(stg.from.yaw, stg.to.yaw, w);
-      sim.pitch = stg.from.pitch + (stg.to.pitch - stg.from.pitch) * w;
-      sim.baseY = stg.from.baseY + (stg.to.baseY - stg.from.baseY) * w;
-      applyResidentPose(lerpResidentPose(stg.p0, stg.p1, w));
+      if (stg.path) {
+        const smp = polyPathSample(stg.path, k);
+        sim.x = smp.x; sim.z = smp.z;
+        let yy = smp.yaw === null ? st._yaw0 : smp.yaw;
+        if (lt < 0.16) yy = lerpAngle(st._yaw0, yy, smoothStep01(lt / 0.16));
+        if (stg.toYaw !== undefined) {
+          const tail = smoothStep01(Math.max(0, Math.min(1, (k - 0.82) / 0.18)));
+          yy = lerpAngle(yy, stg.toYaw, tail);
+        }
+        sim.yaw = yy; sim.pitch = 0; sim.baseY = 0;
+      } else {
+        const f = stg.from, to = stg.to;
+        sim.x = f.x + (to.x - f.x) * w;
+        sim.z = f.z + (to.z - f.z) * w;
+        sim.yaw = lerpAngle(f.yaw, to.yaw, w);
+        sim.pitch = (f.pitch || 0) + ((to.pitch || 0) - (f.pitch || 0)) * w;
+        sim.baseY = (f.baseY || 0) + ((to.baseY || 0) - (f.baseY || 0)) * w;
+      }
+      if (stg.chair) setDiningChairSlide(stg.chair[0] + (stg.chair[1] - stg.chair[0]) * w);
+      let poseOut;
+      if (stg.poseFn) poseOut = stg.poseFn(lt, w);
+      else poseOut = lerpResidentPose(stg.p0, stg.p1, w);
+      if (stg.blendIn && lt < stg.blendIn && st._snap) {
+        poseOut = Object.assign({}, poseOut, { blend: { snap: st._snap, k: smoothStep01(lt / stg.blendIn) } });
+      }
+      applyResidentPose(poseOut);
       if (sim.t >= st.dur) {
         if (st.dir === 'down') {
           sim.state = 'act'; sim.t = 0; sim.settle = null;
@@ -7504,6 +7747,7 @@ function updateResident(now) {
           sim.state = 'idle'; sim.t = 0; sim.action = null; sim.settle = null;
           sim.node = RESIDENT_STAND_NODE[aid]; sim.offNode = false; sim.onEdge = null;
           sim.baseY = 0; sim.pitch = 0;
+          setDiningChairSlide(0);
           hideResidentProps();
           if (next) next();
         }
@@ -7555,6 +7799,7 @@ decideNext();
 syncResidentUI();
 /* 调试 / 切换视角用：直接把小人放到某个动作的姿势位置并开始该动作 */
 function residentJumpTo(id) {
+  setDiningChairSlide(0);
   if (id === 'meal') id = 'meal_fridge';
   const sp = RESIDENT_SPOTS[id]; if (!sp) return;
   if (id.indexOf('meal_') === 0 && !meal.active) {
@@ -7576,6 +7821,7 @@ function residentJumpTo(id) {
 
 /* 调试专用：直接把做饭链拨到某一步的某个时刻（foodIdx 0披萨/1米饭/2饭菜/3炸鸡；branch 'oven'|'stove'） */
 function mealJump(foodIdx, branch, id, t) {
+  setDiningChairSlide(0);
   resetMeal();
   meal.active = true; meal.foodIdx = foodIdx | 0; meal.branch = branch === 'oven' ? 'oven' : 'stove';
   meal.eaten = (id === 'meal_dish');
@@ -7598,7 +7844,7 @@ function mealJump(foodIdx, branch, id, t) {
 window.__sim = sim;
 window.__cc = resident.rig;
 window.__residentSpots = RESIDENT_SPOTS;
-window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
+window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, setChairSlide: setDiningChairSlide, eatChoreo, poseStretch, poseEatChairHold, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
 
 let first = true;
 function tick(now) {
