@@ -2458,6 +2458,66 @@ function bedCloth(rows, cols, fn, mat, uvW = 1, uvL = 1) {
   return m;
 }
 
+/* ---------- 主卧盖毯睡眠下压：人物躺下时把身下的格纹盖毯与卷边压平贴到被面（避免身体半截被毯面/卷边切穿），起身后自动回弹 ---------- */
+const BED_THROW_FX = { cloth: null, roll: null, clothOrig: null, rollOrig: null, rollCfg: null, W: 0, k: 0, floorBase: 0.686 };
+function bedPressMask(z, W) {
+  // 人物沿床长（X）平躺、位于床宽正中：|dz|<=0.19m 全压平，0.19~0.52m 平滑抬回原盖毯高度（正好在身体轮廓外侧）
+  const dz = Math.abs(z - W / 2);
+  const u = Math.max(0, Math.min(1, (0.52 - dz) / 0.33));
+  return u * u * (3 - 2 * u);
+}
+function applyBedThrowPress(k) {
+  const fx = BED_THROW_FX; if (!fx.cloth || !fx.clothOrig) return;
+  k = Math.max(0, Math.min(1, k || 0));
+  if (Math.abs(fx.k - k) < 0.0005) return; fx.k = k;
+  const W = fx.W;
+  // ① 盖毯布面：只压平铺在床面的那段（垂在床帮的裙摆不动），身下走廊压到被面高度
+  const cp = fx.cloth.geometry.attributes.position;
+  for (let i = 0; i < cp.count; i++) {
+    const ox = fx.clothOrig[i * 3], oy = fx.clothOrig[i * 3 + 1], oz = fx.clothOrig[i * 3 + 2];
+    if (oy < fx.clothFlatMinY) { cp.setY(i, oy); continue; }
+    const m = bedPressMask(oz, W) * k;
+    if (m <= 0) { cp.setY(i, oy); continue; }
+    const floorY = fx.floorBase + 0.0010 * Math.sin(oz * 13.0 + ox * 9.0);
+    cp.setY(i, oy + m * (floorY - oy));
+  }
+  cp.needsUpdate = true;
+  fx.cloth.geometry.computeVertexNormals();
+  fx.cloth.geometry.computeBoundingSphere();
+  // ② 盖毯卷边：身下压扁贴到布面，两侧保持原卷边
+  if (fx.roll && fx.rollOrig) {
+    const rp = fx.roll.geometry.attributes.position, yc = fx.rollCfg.yc;
+    for (let i = 0; i < rp.count; i++) {
+      const ox = fx.rollOrig[i * 3], oy = fx.rollOrig[i * 3 + 1], oz = fx.rollOrig[i * 3 + 2];
+      const m = bedPressMask(oz, W) * k;
+      if (m <= 0) { rp.setY(i, oy); continue; }
+      const floorY = fx.floorBase + 0.0010 * Math.sin(oz * 13.0 + ox * 9.0);
+      const pressedY = floorY - 0.0008 + (oy - yc) * 0.04;
+      rp.setY(i, oy + m * (pressedY - oy));
+    }
+    rp.needsUpdate = true;
+    fx.roll.geometry.computeVertexNormals();
+    fx.roll.geometry.computeBoundingSphere();
+  }
+}
+function updateBedThrowPress(dt) {
+  const fx = BED_THROW_FX; if (!fx.cloth) return;
+  const st = sim.settle;
+  let target = 0;
+  if (sim.action === 'sleep') {
+    if (sim.state === 'act') target = 1;
+    else if (sim.state === 'settle' && st && st.action === 'sleep') {
+      // 上床：先坐床沿 0.50s 不压，随后随躺下 0.78s 同步把盖毯压下；下床：坐起/站起约 0.9s 后回弹
+      if (st.dir === 'down') target = Math.max(0, Math.min(1, (sim.t - 0.34) / 0.62));
+      else target = sim.t < 0.9 ? 1 : 0;
+    }
+  }
+  const rate = target > fx.k ? 2.4 : 3.0;
+  const step = dt * rate;
+  const nk = fx.k + Math.max(-step, Math.min(step, target - fx.k));
+  if (nk !== fx.k) applyBedThrowPress(nk);
+}
+
 /* ---------- 实木软包床（参考实拍 1:1：暖胡桃整板圆角床头 + 低矮实木围边与四角方腿 + 上置厚奶油棉麻软包床箱
    + 床箱床尾面黑色矩形线框提手 + 奶油水洗亚麻厚被/枕头 + 焦糖丝绒腰枕 + 棕棕粗织流苏盖毯；两张床共用，不放床头台灯） ---------- */
 function bed(x0, y0, x1, y1, withThrow = true) {
@@ -2678,15 +2738,48 @@ function bed(x0, y0, x1, y1, withThrow = true) {
     const x = xc + dx * (1 - 0.045 * e);
     return [x, y, z];
   };
-  g.add(bedCloth(46, 22, throwFn, throwMat, W + 0.35, hw * 2));
-  // 盖毯靠枕侧整齐卷起一道软边（横向，与盖毯同向）
+  const clothMesh = bedCloth(46, 22, throwFn, throwMat, W + 0.35, hw * 2);
+  g.add(clothMesh);
+  // 盖毯靠枕侧整齐卷起一道软边（横向，与盖毯同向）：沿长度细分，睡眠时中段可压扁贴到布面，两侧保持原卷边
+  const rollCfg = { yc: throwTop + 0.018 };
+  let rollMesh = null, rollGeo = null;
   {
-    const bun = new THREE.Group();
-    bun.position.set(xc - hw + 0.050, throwTop + 0.018, W / 2);
-    const bm = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, W - 0.26, 4, 10), throwMat);
-    bm.rotation.x = Math.PI / 2; bm.scale.set(1, 1, 0.64);
-    bm.castShadow = true; bm.receiveShadow = true; bun.add(bm); g.add(bun);
+    const NS = 14, NZ = 48, rx = 0.034, ry = 0.034 * 0.64, Lc = W - 0.26;
+    const halfH = Lc / 2 + rx, xb = xc - hw + 0.050, zc = W / 2;
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= NZ; i++) {
+      const zRel = -halfH + (2 * halfH * i) / NZ;
+      const da = Math.abs(zRel);
+      let rf = 1;
+      if (da > Lc / 2) { const q = (da - Lc / 2) / rx; rf = Math.max(0.06, Math.sqrt(Math.max(0, 1 - q * q))); }
+      for (let j = 0; j <= NS; j++) {
+        const th = (j / NS) * Math.PI * 2;
+        pos.push(xb + rx * rf * Math.cos(th), rollCfg.yc + ry * rf * Math.sin(th), zc + zRel);
+        uv.push(j / NS * 0.6, (zRel + halfH) * 1.2);
+      }
+    }
+    for (let i = 0; i < NZ; i++) for (let j = 0; j < NS; j++) {
+      const a = i * (NS + 1) + j, b = a + 1, c = a + NS + 1, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+    rollGeo = new THREE.BufferGeometry();
+    rollGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    rollGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    rollGeo.setIndex(idx); rollGeo.computeVertexNormals();
+    rollMesh = new THREE.Mesh(rollGeo, throwMat);
+    rollMesh.castShadow = true; rollMesh.receiveShadow = true;
+    g.add(rollMesh);
   }
+  // 登记给睡眠下压逻辑（仅主卧带盖毯这张床）
+  BED_THROW_FX.cloth = clothMesh;
+  BED_THROW_FX.clothOrig = Float32Array.from(clothMesh.geometry.attributes.position.array);
+  BED_THROW_FX.clothFlatMinY = throwTop - 0.035;
+  BED_THROW_FX.floorBase = 0.686;
+  BED_THROW_FX.W = W;
+  BED_THROW_FX.roll = rollMesh;
+  BED_THROW_FX.rollOrig = Float32Array.from(rollGeo.attributes.position.array);
+  BED_THROW_FX.rollCfg = rollCfg;
+  BED_THROW_FX.k = 0;
   // 实体流苏：沿床侧垂落底边（混色粗纱，略垂顺）
   {
     const strandGeo = new THREE.CylinderGeometry(0.0019, 0.0012, 1, 4);
@@ -6017,7 +6110,7 @@ const CC_HEEL_LIFT     = 0.034;  // 穿高跟鞋站立时整体抬高的量（�
 const CC_SCALE         = 0.73;   // 整体缩小比例：头顶约到原本身高时的胸口高度（1.69m × 0.73 ≈ 1.23m）
 const RESIDENT_CHAIR_Y = 0.475;  // 餐椅坐面高（seatWood 中心 0.450 + 半厚 0.025）
 const RESIDENT_SOFA_Y  = 0.504;  // 沙发坐垫顶面高（0.430 + 半厚 0.074）
-const RESIDENT_BED_Y   = 0.665 + 0.117 * CC_SCALE;  // 仰躺 root 高度 = 被面 0.665 + 缩放后的背部半厚
+const RESIDENT_BED_Y   = 0.737 + 0.117 * CC_SCALE;  // 仰躺 root 高度 = 被面（人物正下方被面实测约 0.695）+ 抬高让背臀贴在被面/压平的盖毯之上 + 缩放后的背部半厚
 const RESIDENT_CHAIR_ROOT = RESIDENT_CHAIR_Y - (0.775 + CC_HEEL_LIFT) * CC_SCALE;  // 坐餐椅（随缩放重算）
 const DINING_CHAIR_PULL = 0.30;  // 「吃饭」拉开餐椅的距离（米，沿椅子局部 -Z 远离桌面）
 function setDiningChairSlide(v) {
@@ -6579,8 +6672,9 @@ function poseWatch(t) {
 function poseSleep(t) {
   const br = Math.sin(t * 1.35);
   // 仰躺时 root 绕 X 转 -90°：局部 +Z（前）变成世界向上，所以手臂的 armX 必须≈0/略向后，手才贴在床面而不是举向天花板
+  // 髋略向后落、膝基本伸直、脚背顺床尾方向自然放平（foot 较大正值），腿脚才贴在床面/被面上而不是悬空翘脚
   return { spineX: 0.02 * br, spineY: 0.05, headX: 0.02, headY: 0.42, headZ: 0.05, eye: 0.1,
-    hipL: -0.04, hipR: 0.04, hipLz: 0.03, hipRz: -0.05, kneeL: 0.10, kneeR: 0.04, footL: 0.25, footR: 0.20,
+    hipL: -0.11, hipR: -0.11, hipLz: 0.03, hipRz: -0.05, kneeL: 0.01, kneeR: 0.01, footL: 0.85, footR: 0.85,
     armLx: 0.06, armLz: -0.235, elbowL: -0.14,
     armRx: 0.24, armRz: 0.215, elbowR: -0.02 };
 }
@@ -7690,6 +7784,7 @@ let _resLast = 0;
 function updateResident(now) {
   if (!_resLast) _resLast = now;
   const dt = Math.min(0.05, Math.max(0.001, (now - _resLast) / 1000)); _resLast = now;
+  updateBedThrowPress(dt);
   if (sim.state === 'idle') {
     sim.t += dt;
     applyResidentPose(poseIdle(sim.t));
@@ -7844,7 +7939,7 @@ function mealJump(foodIdx, branch, id, t) {
 window.__sim = sim;
 window.__cc = resident.rig;
 window.__residentSpots = RESIDENT_SPOTS;
-window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, setChairSlide: setDiningChairSlide, eatChoreo, poseStretch, poseEatChairHold, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
+window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, setChairSlide: setDiningChairSlide, eatChoreo, poseStretch, poseEatChairHold, bedThrowPress: { apply: applyBedThrowPress, fx: BED_THROW_FX }, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
 
 let first = true;
 function tick(now) {
