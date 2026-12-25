@@ -291,6 +291,7 @@
       <div class="rneed" data-k="fun"><span class="rlab">娱乐</span><div class="rbar"><i></i></div><b>100</b></div>
     </div>
     <div class="racts" id="rActs">
+      <button data-simact="meal">做饭吃饭</button>
       <button data-simact="eat">吃饭</button>
       <button data-simact="cook">烧饭做菜</button>
       <button data-simact="sleep">睡觉</button>
@@ -3836,6 +3837,9 @@ function frenchKnob(face, plane, a, v, out = 6.5) {
   stem.position.set(sx, v, sz); scene.add(stem);
 }
 
+/* ---------- 厨房可动部件引用（冰箱门 / 烤箱门 / 洗碗机门 / 火焰 / 食材落点；由住户动作链驱动） ---------- */
+const KIT_FX = { fridgeDoor: null, ovenDoor: null, dishDoor: null, flame: null };
+
 /* ================= 洗碗机 + 冰箱（壁龛内，背靠左墙） ================= */
 {
   // 洗碗机（华凌 H71 Pro，极地白 600×600×600mm）：整体抬高 50cm，底部做成橡木落地柜（柜门 / 柜体都是上方高柜同款橡木色）
@@ -3867,13 +3871,56 @@ function frenchKnob(face, plane, a, v, out = 6.5) {
   const dx0 = 4975.4, dx1 = 5278.1, dy0 = 4314.6, dy1 = 4617.3;
   B(dx0, dy0, dx1 - 1, dy1, 0.57, mDishBody, 0.52);                   // 机身 0.52 → 1.09
   B(dx0, dy0, dx1, dy1, 0.03, mDishTrim, 1.09);                       // 顶部收边，顶面 1.12
-  B(dx1 - 1, dy0 + 3, dx1 + 1.2, dy1 - 3, 0.488, mDish, 0.53);        // 主门板 0.53 → 1.018
-  B(dx1 - 4, dy0 + 10, dx1 - 0.5, dy1 - 10, 0.018, mDishSlot, 1.016); // 横向隐藏把手凹槽
   B(dx1 - 1, dy0 + 3, dx1 + 3.0, dy1 - 3, 0.052, mDish, 1.032);       // 顶部操控横条 1.032 → 1.084
   B(dx1 + 3.0, dy0 + 232, dx1 + 3.7, dy1 - 30, 0.022, mDishCtrl, 1.045); // 触控面板区
   B(dx1 + 3.7, dy0 + 250, dx1 + 4.2, dy0 + 270, 0.010, M(0x333a40, { r: 0.3 }), 1.051); // 小显示点
   B(dx1 - 1, dy0 + 14, dx1 + 0.6, dy1 - 14, 0.016, M(0x9b9c99, { r: 0.5 }), 0.528);    // 底部踢脚暗缝
-  B(dx1 + 1.2, (dy0 + dy1) / 2 - 24, dx1 + 1.7, (dy0 + dy1) / 2 + 24, 0.006, M(0xa6a9ab, { r: 0.35, m: 0.4 }), 0.61); // 底部 WAHIN 字标示意
+  // —— 可开合的洗碗机门（绕底边铰链向下翻）：门板 / 把手凹槽 / 字标一起进门组
+  const dwMid = (dy0 + dy1) / 2;
+  const dwDoor = new THREE.Group();
+  dwDoor.position.set(X(dx1 + 1.2), 0.53, Z(dwMid));
+  scene.add(dwDoor); KIT_FX.dishDoor = dwDoor;
+  {
+    const dLoc = (xpt, v, ypt, wpt, h, dpt, mat) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(wpt * S, h, dpt * S), mat);
+      m.position.set((xpt - (dx1 + 1.2)) * S, v - 0.53, (ypt - dwMid) * S);
+      m.castShadow = true; m.receiveShadow = true; dwDoor.add(m); return m;
+    };
+    dLoc(dx1 + 0.1, 0.774, dwMid, 2.2, 0.488, (dy1 - dy0 - 6), mDish);                 // 主门板 0.53 → 1.018
+    dLoc(dx1 - 2.25, 1.025, dwMid, 3.5, 0.018, (dy1 - dy0 - 20), mDishSlot);           // 横向隐藏把手凹槽
+    dLoc(dx1 + 1.45, 0.61, dwMid, 0.5, 0.006, 48, M(0xa6a9ab, { r: 0.35, m: 0.4 }));   // 底部 WAHIN 字标示意
+  }
+  // —— 洗碗机内胆（门打开后可见：深灰腔体 + 碗篮栅格）
+  {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 420;
+    const g = cv.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, 420); bg.addColorStop(0, '#2c3136'); bg.addColorStop(0.55, '#3a4047'); bg.addColorStop(1, '#23272b');
+    g.fillStyle = bg; g.fillRect(0, 0, 512, 420);
+    g.strokeStyle = 'rgba(190,200,210,0.55)'; g.lineWidth = 3;
+    for (const ry of [130, 290]) {
+      g.beginPath(); g.moveTo(26, ry); g.lineTo(486, ry); g.stroke();
+      for (let x = 60; x < 480; x += 34) { g.beginPath(); g.moveTo(x, ry - 18); g.lineTo(x, ry + 6); g.stroke(); }
+    }
+    g.strokeStyle = 'rgba(160,170,180,0.28)'; g.lineWidth = 2;
+    for (let x = 40; x < 500; x += 46) { g.beginPath(); g.moveTo(x, 26); g.lineTo(x, 396); g.stroke(); }
+    g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, 0, 512, 26);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const inner = new THREE.Mesh(new THREE.PlaneGeometry((dy1 - dy0 - 8) * S, 0.478), new THREE.MeshStandardMaterial({
+      map: tex, roughness: 0.55, metalness: 0.2, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.24
+    }));
+    inner.rotation.y = Math.PI / 2; inner.position.set(X(dx1 - 0.5), 0.774, Z(dwMid)); scene.add(inner);
+  }
+  // 运行指示灯（按开始后亮起青蓝光）
+  {
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 10, 8), new THREE.MeshStandardMaterial({
+      color: 0x9fe8ff, emissive: 0x5fd8ff, emissiveIntensity: 0, roughness: 0.4
+    }));
+    led.position.set(X(dx1 + 3.5), 1.058, Z(dy0 + 262)); scene.add(led);
+    KIT_FX.dishLedMat = led.material;
+  }
+  // 洗碗机 / 烤箱 / 冰箱里食材的摆放落点（动作链里食材会搬到这些位置）
+  KIT_FX.dishSlot = new THREE.Vector3(X(dx1 + 0.6), 0.602, Z(dwMid - 8));
+  KIT_FX.dishSlotChop = new THREE.Vector3(X(dx1 + 0.9), 0.632, Z(dwMid + 30));
   // ===== 洗碗机上方：嵌入式蒸烤机（参考图 2：黑色蒸烤机嵌在橡木柜中，橡木色与底部抽屉柜一致） =====
   {
     const cvTex = (w, h, draw) => {
@@ -3900,10 +3947,11 @@ function frenchKnob(face, plane, a, v, out = 6.5) {
     B(cx0, oY0, dx1 + 0.9, yO0, 0.60, oakFrame, vO0);
     B(cx0, yO1, dx1 + 0.9, oY1, 0.60, oakFrame, vO0);
     B(cx0, oY0, dx1 + 0.9, oY1, 0.035, oakFrame, oBot);
-    // 机身 + 黑玻前脸
+    // 机身（黑玻前脸拆成「上段固定 + 下段可开合门组」）
     B(dx0 + 2, yO0, dx1 + 2.0, yO1, 0.598, mOvnSteel, vO0 + 0.001);
-    B(dx1 + 2.0, yO0, dx1 + 4.0, yO1, 0.596, mOvnGlass, vO0 + 0.002);
+    B(dx1 + 2.0, yO0, dx1 + 4.0, yO1, 0.112, mOvnGlass, 1.642);                // 上部固定黑玻（控制条段）
     const fX = dx1 + 4.0;                                                     // 黑玻正面 x = 5282.1
+    const ovMidY = (yO0 + yO1) / 2;
     // 顶部操控横条：触控图标 + 数显 "12:10"（中央留空给旋钮）
     B(fX, yO0 + 4, fX + 1.0, yO1 - 4, 0.102, mOvnBand, 1.648);
     const texPanel = cvTex(512, 112, (g, w, h) => {
@@ -3957,22 +4005,62 @@ function frenchKnob(face, plane, a, v, out = 6.5) {
       g.restore();
       g.strokeStyle = '#070809'; g.lineWidth = 22; g.strokeRect(0, 0, w, h);
     });
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(0.415, 0.34), new THREE.MeshStandardMaterial({
-      map: texWin, emissive: 0xffffff, emissiveMap: texWin, emissiveIntensity: 0.42, roughness: 0.08, metalness: 0.25
-    }));
-    win.rotation.y = Math.PI / 2; win.position.set(X(fX + 0.35), 1.392, Z(yMid)); scene.add(win);
-    // 横向古铜门把手（长条 + 两端支座 + 端头圆帽）
+    // —— 可开合的烤箱门（绕底边铰链向下翻开）：黑玻璃门 + 观察窗 + 古铜长把手一起进门组
+    const ovDoorH = 1.642 - vO0;
+    const ovDoor = new THREE.Group();
+    ovDoor.position.set(X(fX), vO0 + 0.002, Z(yMid));
+    scene.add(ovDoor); KIT_FX.ovenDoor = ovDoor;
     {
-      const hBarX = dx1 + 21.0, hBarV = 1.592;
+      const glass = new THREE.Mesh(new THREE.BoxGeometry((4.0 - 2.0) * S, ovDoorH, (yO1 - yO0) * S - 0.004), mOvnGlass);
+      glass.position.set(-0.004, ovDoorH / 2, 0); glass.castShadow = true; ovDoor.add(glass);
+    }
+    const winMat = new THREE.MeshStandardMaterial({
+      map: texWin, emissive: 0xffffff, emissiveMap: texWin, emissiveIntensity: 0.42, roughness: 0.08, metalness: 0.25
+    });
+    KIT_FX.ovenWinMat = winMat;
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(0.415, 0.34), winMat);
+    win.rotation.y = Math.PI / 2; win.position.set(0.0009, 1.392 - (vO0 + 0.002), 0); ovDoor.add(win);
+    // 横向古铜门把手（长条 + 两端支座 + 端头圆帽；随门转动）
+    {
+      const hBarV = 1.592 - (vO0 + 0.002);
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.43, 18), mOvnBrass);
-      bar.rotation.x = Math.PI / 2; bar.position.set(X(hBarX), hBarV, Z(yMid)); bar.castShadow = true; scene.add(bar);
+      bar.rotation.x = Math.PI / 2; bar.position.set((21.0 - 4.0) * S, hBarV, 0); bar.castShadow = true; ovDoor.add(bar);
       for (const s of [-1, 1]) {
         const st = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0085, 0.040, 12), mOvnBrass);
-        st.rotation.z = Math.PI / 2; st.position.set(X(dx1 + 13.5), hBarV, Z(yMid + s * 84)); st.castShadow = true; scene.add(st);
+        st.rotation.z = Math.PI / 2; st.position.set((13.5 - 4.0) * S, hBarV, s * 84 * S); st.castShadow = true; ovDoor.add(st);
         const cap = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 14, 10), mOvnBrass);
-        cap.position.set(X(hBarX), hBarV, Z(yMid + s * 108.5)); cap.castShadow = true; scene.add(cap);
+        cap.position.set((21.0 - 4.0) * S, hBarV, s * 108.5 * S); cap.castShadow = true; ovDoor.add(cap);
       }
     }
+    // —— 炉腔（门打开后可见）：暖光腔体 + 层架横杆
+    {
+      const texCav = cvTex(512, 420, (g, w, h) => {
+        g.fillStyle = '#120b06'; g.fillRect(0, 0, w, h);
+        const rg = g.createRadialGradient(w * 0.5, h * 0.32, 16, w * 0.5, h * 0.5, w * 0.72);
+        rg.addColorStop(0, '#e6a94c'); rg.addColorStop(0.35, '#a76a2b'); rg.addColorStop(0.75, '#553015'); rg.addColorStop(1, '#1c0f07');
+        g.fillStyle = rg; g.fillRect(16, 16, w - 32, h - 32);
+        for (const ry of [h * 0.46, h * 0.68, h * 0.86]) {
+          g.strokeStyle = 'rgba(255,226,176,0.55)'; g.lineWidth = 7; g.beginPath(); g.moveTo(40, ry); g.lineTo(w - 40, ry); g.stroke();
+          g.strokeStyle = 'rgba(38,18,6,0.6)'; g.lineWidth = 3; g.beginPath(); g.moveTo(40, ry + 6); g.lineTo(w - 40, ry + 6); g.stroke();
+        }
+        g.strokeStyle = 'rgba(255,220,160,0.30)'; g.lineWidth = 6;
+        g.beginPath(); g.arc(w * 0.5, h * 0.36, 58, 0, 6.3); g.stroke();
+        g.beginPath(); g.arc(w * 0.5, h * 0.36, 30, 0, 6.3); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(0, 0, w, 20);
+      });
+      const cavMat = new THREE.MeshStandardMaterial({
+        map: texCav, roughness: 0.6, metalness: 0.1, emissive: 0xffffff, emissiveMap: texCav, emissiveIntensity: 0.55
+      });
+      KIT_FX.ovenCavMat = cavMat;
+      const cav = new THREE.Mesh(new THREE.PlaneGeometry((yO1 - yO0) * S * 0.96, ovDoorH * 0.97), cavMat);
+      cav.rotation.y = Math.PI / 2; cav.position.set(X(dx1 + 2.12), vO0 + ovDoorH / 2 + 0.002, Z(yMid)); scene.add(cav);
+      const mRack = M(0x9a825f, { r: 0.35, m: 0.5 });
+      for (const rv of [1.338, 1.226]) {
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.46, 8), mRack);
+        rail.rotation.x = Math.PI / 2; rail.position.set(X(dx1 + 3.2), rv, Z(yMid)); scene.add(rail);
+      }
+    }
+    KIT_FX.ovenSlot = new THREE.Vector3(X(dx1 + 3.4), 1.344, Z(yMid));
 
     // （蒸烤机上方不再做橡木柜 / 柜门——用户要求去掉）
   }
@@ -3984,35 +4072,63 @@ function frenchKnob(face, plane, a, v, out = 6.5) {
   const fx0 = 4975.4, fx1 = 5278.1;                            // 600mm 超薄零嵌进深
   const fy0 = 4620.0, fy1 = 5020.0;                            // 790mm 宽，居中留两侧缝
   const fBase = 0.02, fTop = 1.91;
-  // 机身 + 门后暗缝底板
-  B(fx0, fy0 + 2, fx1 - 8, fy1 - 2, 1.87, mFridgeBody, fBase);
-  B(fx1 - 10, fy0, fx1 - 5, fy1, 1.86, mFridgeSeam, fBase + 0.01);
-  // 顶部盖板
+  const fBackX = fx1 - 34;                                     // 机身缩进 34pt（≈6.7cm），正面留出可看见的冷藏内胆
+  // 机身 + 顶部盖板 + 底部踢脚
+  B(fx0, fy0 + 2, fBackX, fy1 - 2, 1.87, mFridgeBody, fBase);
   B(fx0, fy0, fx1, fy1, 0.022, mFridge, fTop - 0.022);
-  // 底部踢脚（深色内退）
   B(fx1 - 12, fy0 + 6, fx1 - 4, fy1 - 6, 0.045, mFridgeDark, fBase);
+  // —— 冰箱内胆（门打开后可见：浅灰内壁 + 三层玻璃搁板 + 常备小物）
+  {
+    const mIn = M(0xdde3e8, { r: 0.55, e: 0x3b444c, ei: 0.18 });
+    B(fBackX - 0.4, fy0 + 3, fBackX + 0.6, fy1 - 3, 1.815, mIn, 0.05);
+    B(fBackX, fy0 + 3, fx1 - 8, fy0 + 4.4, 1.815, mIn, 0.05);
+    B(fBackX, fy1 - 4.4, fx1 - 8, fy1 - 3, 1.815, mIn, 0.05);
+    B(fBackX, fy0 + 3, fx1 - 8, fy1 - 3, 0.035, mIn, 1.835);
+    B(fBackX, fy0 + 3, fx1 - 8, fy1 - 3, 0.035, mIn, 0.055);
+    const mShelf = M(0xd2dae0, { r: 0.22, m: 0.12, e: 0x5a6672, ei: 0.35 });
+    for (const sy of [0.822, 1.160, 1.470]) B(fBackX + 0.5, fy0 + 4.5, fx1 - 8, fy1 - 4.5, 0.012, mShelf, sy);
+    // 搁板上的常备小物（绿瓶 / 酸奶杯）——放在左门一侧，开门即见
+    CYL(5256, 4700, 11, 0.18, M(0x3f8f5a, { r: 0.35, ei: 0.2 }), 1.482);
+    CYL(5256, 4700, 5, 0.05, M(0xe8e2d4, { r: 0.4, ei: 0.2 }), 1.662);
+    CYL(5258, 4790, 12, 0.085, M(0xcf5a3a, { r: 0.4, ei: 0.2 }), 1.482);
+    CYL(5258, 4790, 13, 0.018, M(0xe2c76a, { r: 0.4, ei: 0.2 }), 1.567);
+  }
   // 十字四门：上门两扇（冷藏室）+ 下门两扇（冷冻/变温），中缝与横缝露出暗色
   const yMidL = 4818.6, yMidR = 4821.4;                        // 中间竖缝约 6mm
   const doorX0 = fx1 - 6, doorX1 = fx1 + 0.6;
   const splitLo = 0.755, bandH = 0.058, splitHi = splitLo + bandH;
   const lowerH = splitLo - 0.065;
   const upperTop = 1.892, upperH = upperTop - splitHi;
-  // 上门（左 / 右）
-  B(doorX0, fy0 + 1.5, doorX1, yMidL, upperH, mFridge, splitHi);
+  // —— 上门左扇（冷藏室左门）：可开合，绕北侧竖铰链向外旋开
+  const frDoorUL = new THREE.Group();
+  frDoorUL.position.set(X(doorX1), 0, Z(fy0 + 1.5));
+  scene.add(frDoorUL); KIT_FX.fridgeDoor = frDoorUL;
+  {
+    const dLoc = (x0p, x1p, y0p, y1p, h, v0, mat) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry((x1p - x0p) * S, h, (y1p - y0p) * S), mat);
+      m.position.set(((x0p + x1p) / 2 - doorX1) * S, v0 + h / 2, ((y0p + y1p) / 2 - (fy0 + 1.5)) * S);
+      m.castShadow = true; m.receiveShadow = true; frDoorUL.add(m); return m;
+    };
+    dLoc(doorX0, doorX1, fy0 + 1.5, yMidL, upperH, splitHi, mFridge);                 // 左上门板
+    dLoc(doorX0, doorX1 + 0.3, fy0 + 1.5, yMidL, bandH, splitLo, mFridgeDark);        // 左半横向黑色隐藏把手带
+    dLoc(doorX1 + 0.25, doorX1 + 0.55, 4665, 4745, bandH - 0.020, splitLo + 0.010, M(0x222528, { r: 0.3, m: 0.4 })); // 左侧内嵌拉手槽
+  }
+  // 上门右扇（静态关闭）
   B(doorX0, yMidR, doorX1, fy1 - 1.5, upperH, mFridge, splitHi);
   // 下门（左 / 右）
   B(doorX0, fy0 + 1.5, doorX1, yMidL, lowerH, mFridge, 0.065);
   B(doorX0, yMidR, doorX1, fy1 - 1.5, lowerH, mFridge, 0.065);
-  // 横向黑色隐藏把手带（上下门之间）
-  B(doorX0, fy0 + 1.5, doorX1 + 0.3, fy1 - 1.5, bandH, mFridgeDark, splitLo);
-  // 把手带中央细分缝 + 左右内嵌拉手槽
+  // 横向黑色隐藏把手带（右半段）+ 中央细分缝 + 右侧内嵌拉手槽
+  B(doorX0, yMidR, doorX1 + 0.3, fy1 - 1.5, bandH, mFridgeDark, splitLo);
   B(doorX1 + 0.1, yMidL - 0.6, doorX1 + 0.45, yMidR + 0.6, bandH - 0.008, mFridgeSeam, splitLo + 0.004);
-  for (const [hy0, hy1] of [[4665, 4745], [4895, 4975]]) {
-    B(doorX1 + 0.25, hy0, doorX1 + 0.55, hy1, bandH - 0.020, M(0x222528, { r: 0.3, m: 0.4 }), splitLo + 0.010);
-  }
-  // 十字竖缝（上下门中缝暗线）
-  B(doorX1 - 0.25, yMidL, doorX1 + 0.15, yMidR, upperH, mFridgeSeam, splitHi);
+  B(doorX1 + 0.25, 4895, doorX1 + 0.55, 4975, bandH - 0.020, M(0x222528, { r: 0.3, m: 0.4 }), splitLo + 0.010);
+  // 十字竖缝（下门中缝暗线）
   B(doorX1 - 0.25, yMidL, doorX1 + 0.15, yMidR, lowerH, mFridgeSeam, 0.065);
+  // 冰箱内 4 个食材摆放位（上排 2 个 + 中排 2 个，动作链把披萨 / 米饭 / 饭菜 / 炸鸡摆在这里）
+  KIT_FX.fridgeHomes = [
+    new THREE.Vector3(X(5258), 0.834, Z(4674)), new THREE.Vector3(X(5258), 0.834, Z(4766)),
+    new THREE.Vector3(X(5259), 1.172, Z(4674)), new THREE.Vector3(X(5259), 1.172, Z(4766)),
+  ];
 }
 
 /* ================= 厨房（法式奶油白凹心柜门 + 黑胡桃岩板台面） ================= */
@@ -4121,6 +4237,21 @@ function frenchKnob(face, plane, a, v, out = 6.5) {
   for (const dy of [-28, 28]) {
     CYL(sCx - sHx + 49, sCy + dy, 15.5, 0.006, SS2, 0.925, 22);     // 旋钮底座圈
     CYL(sCx - sHx + 49, sCy + dy, 13.5, 0.018, SS, 0.931, 22);      // 银色旋钮
+  }
+  // —— 燃气灶火焰（做饭动作链点火时显示；纯自发光面片，不加灯不影响灯光系统）
+  {
+    const fmat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+    const fmat2 = new THREE.MeshBasicMaterial({ color: 0x7cc4ff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+    const fg = new THREE.Group(); fg.position.set(X(sBx), 0.966, Z(sCy + 95));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.118, 0.158, 30), fmat); ring.rotation.x = -Math.PI / 2; fg.add(ring);
+    const core = new THREE.Mesh(new THREE.RingGeometry(0.096, 0.112, 22), fmat2); core.rotation.x = -Math.PI / 2; core.position.y = 0.006; fg.add(core);
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.052, 6), fmat);
+      tip.position.set(Math.cos(a) * 0.138, 0.026, Math.sin(a) * 0.138); fg.add(tip);
+    }
+    fg.visible = false; scene.add(fg);
+    KIT_FX.flame = fg; KIT_FX.flameMats = [fmat, fmat2];
   }
   // 顶吸油烟机（不锈钢 T 形超薄款）：挂东墙、正对灶台中心 y=6221
   // 参考实物：烟道柱宽 400 × 高 560 mm；横向超薄集烟罩厚 35 mm；罩下升降式格栅滤网 483 × 268 mm、下伸 70 mm
@@ -4391,6 +4522,8 @@ CYL(7510, 5665, 12, 0.03, M(PAL.brass, { r: 0.4, m: 0.7 }), 0.92, 12);
   B(islX0, islY0, islX1, sY0, 0.05, slabMat, 0.85);
   B(islX0, sY1, islX1, islY1, 0.05, slabMat, 0.85);
   B(islX0, sY0, sX0, sY1, 0.05, slabMat, 0.85);
+  // 岛台北沿放餐盘的落点（北侧台沿 y 4180–4285 约 0.208m 深，正对水槽北侧实心台面）
+  KIT_FX.islandEatSlot = new THREE.Vector3(X(6012), 0.90, Z(4232));
   B(sX1, sY0, islX1, sY1, 0.05, slabMat, 0.85);
   // 台下小单槽（暖灰不锈钢盆体 + 下水口）
   const basinMat = M(0xb4ada0, { r: 0.38, m: 0.5 });
@@ -5692,8 +5825,37 @@ const RESIDENT_SPOTS = {
     label: '客厅沙发', stand: { x: 7002, y: 2615, yaw: -Math.PI / 2 },      // 茶几与沙发之间，朝西看电视
     pose: { x: 7285, y: 2615, yaw: -Math.PI / 2, rootY: RESIDENT_SOFA_ROOT },
   },
+  /* —— 做饭—吃饭—收拾 动作链各步站位 —— */
+  meal_fridge: {
+    label: '冰箱', stand: { x: 5425, y: 4820, yaw: -Math.PI / 2 },          // 冰箱前，朝西
+    pose: { x: 5425, y: 4820, yaw: -Math.PI / 2, rootY: 0 },
+  },
+  meal_oven: {
+    label: '蒸烤箱', stand: { x: 5600, y: 4466, yaw: -Math.PI / 2 },        // 蒸烤机（朝西）
+    pose: { x: 5600, y: 4466, yaw: -Math.PI / 2, rootY: 0 },
+  },
+  meal_stove: {
+    label: '燃气灶', stand: { x: 6230, y: 6251, yaw: Math.PI / 2 },         // 同 cook
+    pose: { x: 6230, y: 6251, yaw: Math.PI / 2, rootY: 0 },
+  },
+  meal_take: {
+    label: '燃气灶', stand: { x: 6230, y: 6251, yaw: Math.PI / 2 },         // 装盘
+    pose: { x: 6230, y: 6251, yaw: Math.PI / 2, rootY: 0 },
+  },
+  meal_island_eat: {
+    label: '岛台', stand: { x: 6012, y: 4105, yaw: 0 },                        // 岛台北侧，朝南
+    pose: { x: 6012, y: 4105, yaw: 0, rootY: 0 },
+  },
+  meal_dish: {
+    label: '洗碗机', stand: { x: 5530, y: 4466, yaw: -Math.PI / 2 },        // 洗碗机（朝西）
+    pose: { x: 5530, y: 4466, yaw: -Math.PI / 2, rootY: 0 },
+  },
 };
-const RESIDENT_STAND_NODE = { cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_stand' };
+const RESIDENT_STAND_NODE = {
+  cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_stand',
+  meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
+  meal_island_eat: 'island_stand', meal_dish: 'dish_stand',
+};
 
 /* ---- 四个动作 ---- */
 const RESIDENT_ACTIONS = {
@@ -5701,6 +5863,14 @@ const RESIDENT_ACTIONS = {
   eat:      { name: '吃饭',     dur: 4.4, need: 'hunger', thought: '饭好了，去餐桌吃饭',       doing: '吃饭中' },
   sleep:    { name: '睡觉',     dur: 8.0, need: 'energy', thought: '困了，去床上睡觉',         doing: '睡觉中' },
   watch_tv: { name: '看电视',   dur: 7.5, need: 'fun',    thought: '有点无聊，去沙发看电视',   doing: '看电视中' },
+  /* —— 做饭—吃饭—收拾 动作链（随机食材 × 烤箱/燃气灶二选一，最后在岛台吃饭、拿去洗碗机） —— */
+  meal:            { name: '做饭吃饭', dur: 0,   need: null,    thought: '有点饿了，去冰箱看看有什么吃的', doing: '去做饭中' },
+  meal_fridge:     { name: '开冰箱',   dur: 4.7, need: null,    thought: '打开冰箱，挑一样食材',           doing: '开冰箱拿食材' },
+  meal_oven:       { name: '烤箱加热', dur: 7.5, need: null,    thought: '把食材放进烤箱热一下',           doing: '用烤箱加热中' },
+  meal_stove:      { name: '燃气灶烧菜', dur: 5.2, need: null, thought: '起锅烧油，下锅炒一炒',           doing: '用燃气灶烧菜中' },
+  meal_take:       { name: '装盘',     dur: 2.6, need: null,    thought: '菜好了，装盘端走',               doing: '装盘中' },
+  meal_island_eat: { name: '岛台吃饭', dur: 6.2, need: null,    thought: '端到岛台，开吃',                 doing: '在岛台吃饭中' },
+  meal_dish:       { name: '洗碗收拾', dur: 6.6, need: 'hunger', thought: '吃完了，把碗筷拿去洗碗机洗掉',   doing: '洗碗收拾中' },
 };
 const RESIDENT_NEED_KEYS = ['energy', 'hunger', 'fun'];
 const RESIDENT_NEED_NAMES = { energy: '精力', hunger: '饱腹', fun: '娱乐' };
@@ -5721,6 +5891,11 @@ const RESIDENT_NODES = {
   kitchen_i:    [6000, 5560],
   cook_stand:   [6230, 6251],
   sofa_stand:   [7002, 2615],
+  /* —— 厨房南侧（冰箱 / 烤箱 / 洗碗机前）与岛台北侧 —— */
+  fridge_stand: [5430, 4820],
+  dish_stand:   [5550, 4466],
+  island_nw:    [5760, 4020],
+  island_stand: [6012, 4105],
 };
 const RESIDENT_EDGES = [
   ['living_n', 'hall_mouth'], ['living_n', 'dining_stand'], ['living_n', 'sofa_n'],
@@ -5730,6 +5905,8 @@ const RESIDENT_EDGES = [
   ['sofa_e', 'kitchen_o'], ['kitchen_o', 'kitchen_i'], ['kitchen_i', 'cook_stand'],
   ['corridor', 'master_entry'], ['master_entry', 'master_gate'],
   ['master_gate', 'master_north'], ['master_north', 'bed_stand'],
+  ['kitchen_o', 'dish_stand'], ['dish_stand', 'fridge_stand'],
+  ['dish_stand', 'island_nw'], ['island_nw', 'island_stand'], ['island_stand', 'living_n'],
 ];
 const RESIDENT_NODE_W = {};
 for (const k in RESIDENT_NODES) RESIDENT_NODE_W[k] = { x: X(RESIDENT_NODES[k][0]), z: Z(RESIDENT_NODES[k][1]) };
@@ -5833,6 +6010,8 @@ function buildResident() {
   pan.add(mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.004, 24), mat(0x484a4d, { r: 0.45, m: 0.3, ei: 0.08 }), 0, 0.017, 0));
   const panHandle = mesh(new THREE.CylinderGeometry(0.013, 0.016, 0.22, 10), M_pan, -0.215, 0.02, 0); panHandle.rotation.z = Math.PI / 2; pan.add(panHandle);
   pan.position.set(X(6505), 0.990, Z(6316)); pan.visible = false; scene.add(pan);
+  KIT_FX.panSlot = new THREE.Vector3(X(6505), 1.012, Z(6316));   // 食材在锅里的落点（锅底内面上方）
+  KIT_FX.panPos = new THREE.Vector3(X(6505), 0.990, Z(6316));
 
   const steamTex = makeSimTex(64, 64, (g, w, h) => {
     const rg = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
@@ -6184,11 +6363,162 @@ function poseSitEdge(t) {
     armLx: -0.28, armLz: -0.23, elbowL: -0.62, armRx: -0.28, armRz: 0.23, elbowR: -0.62, eye: 1 };
 }
 
+/* —— 做饭—吃饭—收拾 动作链的程序化姿态（配合厨房门/火焰/食材道具） —— */
+function mealKf(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0]) {
+      const a = keys[i - 1], b = keys[i];
+      let k = (t - a[0]) / Math.max(1e-6, b[0] - a[0]); k = k * k * (3 - 2 * k);
+      return a[1] + (b[1] - a[1]) * k;
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+
+function poseMealFridge(t) {
+  const hi = (meal.foodIdx >= 2) ? 1 : 0;            // 上层搁板：手抬更高
+  const odd = (meal.foodIdx % 2) ? 1 : 0;            // 1 = 靠右（北侧）的槽位
+  const tw = odd ? 0.32 : -0.10;                     // 躯干右转量：让右手对准对应槽位
+  const reachR = hi ? 1.85 : 0.90;
+  const reachE = -0.15;
+  const reachX = hi ? -0.10 : 0.00;
+  // 右手：抬向门把手 → 拉开 → 探入搁板 → 抓住 → 收回胸前 → 端稳
+  const armR = mealKf(t, [[0, 0.05], [0.5, 1.30], [1.0, 1.05], [1.35, 0.95], [1.95, reachR], [2.45, reachR + 0.04], [2.95, 1.05], [3.4, 0.82], [4.7, 0.86]]);
+  const elbR = mealKf(t, [[0, 0.12], [0.5, -0.35], [1.0, -0.15], [1.35, -0.10], [1.95, reachE], [2.45, reachE - 0.22], [2.95, 0.25], [3.4, 0.95], [4.7, 1.02]]);
+  const spX = mealKf(t, [[0, 0.02], [0.5, -0.05], [1.35, -0.02], [1.95, reachX], [2.45, reachX - 0.03], [2.95, 0.0], [3.4, 0.02], [4.7, 0.03]]);
+  const spY = mealKf(t, [[0, 0.05], [0.5, 0.16], [1.35, 0.12], [1.95, tw], [2.45, tw], [3.0, 0.18], [4.7, 0.18]]);
+  const hdX = mealKf(t, [[0, 0.08], [0.5, -0.06], [1.35, 0.02], [1.95, hi ? -0.02 : 0.20], [2.45, hi ? 0.02 : 0.24], [3.0, 0.12], [3.5, 0.20], [4.7, 0.16]]);
+  const hdY = mealKf(t, [[0, 0], [1.9, odd ? -0.10 : 0.12], [2.6, odd ? -0.08 : 0.10], [3.4, 0], [4.7, 0]]);
+  const br = Math.sin(t * 2.2);
+  // 左手自然垂放、轻扶门边
+  const armL = mealKf(t, [[0, 0.05], [0.5, 0.45], [1.35, 0.55], [2.0, 0.30], [2.6, 0.25], [3.4, 0.35], [4.7, 0.30]]);
+  const elbL = mealKf(t, [[0, 0.12], [0.5, 0.35], [1.35, 0.55], [2.0, 0.25], [3.0, 0.30], [4.7, 0.45]]);
+  return {
+    spineX: spX + 0.004 * br, spineY: spY, spineZ: 0.012 * br,
+    headX: hdX, headY: hdY, headZ: 0.02 * Math.sin(t * 0.7),
+    hipL: -0.02, hipR: 0.02, hipLz: 0.02, hipRz: -0.02, kneeL: 0.05, kneeR: 0.05,
+    armLx: armL, armLz: 0.38, elbowL: elbL,
+    armRx: armR, armRz: -0.50, elbowR: elbR,
+    bob: 0.004 * br, eye: 1,
+  };
+}
+
+function poseMealOven(t) {
+  // 右手：端食材 → 抬到烤箱把手 → 下拉开门 → 送进烤箱 → 抽手 → 推门关上 → 等加热 → 再开门 → 取出 → 端稳
+  const armR = mealKf(t, [[0, 0.85], [0.55, 1.55], [1.0, 2.25], [1.35, 1.45], [1.65, 1.75], [1.98, 2.30], [2.50, 2.32], [2.80, 1.62], [3.25, 1.40], [3.70, 0.75], [4.05, 0.38], [5.20, 0.38], [5.55, 2.25], [6.00, 1.45], [6.30, 1.95], [6.45, 2.28], [6.62, 1.35], [6.85, 0.95], [7.15, 0.86], [7.50, 0.86]]);
+  const elbR = mealKf(t, [[0, 1.00], [0.55, 0.15], [1.0, -0.10], [1.35, 0.15], [1.65, -0.05], [1.98, -0.32], [2.50, -0.30], [2.80, 0.10], [3.25, 0.12], [3.70, 0.35], [4.05, 0.75], [5.20, 0.78], [5.55, -0.10], [6.00, 0.15], [6.30, -0.20], [6.45, -0.32], [6.62, 0.55], [6.85, 0.95], [7.15, 1.02], [7.50, 1.02]]);
+  const armRz = mealKf(t, [[0, -0.52], [1.0, -0.38], [2.8, -0.38], [3.7, -0.46], [5.2, -0.42], [5.55, -0.38], [6.45, -0.38], [6.85, -0.52], [7.5, -0.52]]);
+  // 左手：托盘子，配合开门/关门
+  const armL = mealKf(t, [[0, 0.80], [0.55, 1.45], [1.0, 2.10], [1.35, 1.40], [1.98, 2.05], [2.5, 2.05], [2.8, 1.30], [3.25, 1.30], [3.7, 0.45], [4.1, 0.28], [5.2, 0.28], [5.55, 1.95], [6.0, 1.40], [6.3, 2.0], [6.45, 2.12], [6.62, 1.4], [6.85, 1.55], [7.05, 1.35], [7.25, 0.75], [7.5, 0.30]]);
+  const elbL = mealKf(t, [[0, 0.95], [0.55, 0.1], [1.0, -0.08], [1.35, 0.15], [1.98, -0.28], [2.5, -0.26], [2.8, 0.12], [3.25, 0.1], [3.7, 0.35], [4.1, 0.55], [5.2, 0.55], [5.55, -0.08], [6.0, 0.15], [6.3, -0.2], [6.45, -0.28], [6.62, 0.5], [6.85, 0.15], [7.05, 0.12], [7.25, 0.25], [7.5, 0.35]]);
+  const armLz = mealKf(t, [[0, 0.50], [3.7, 0.42], [5.55, 0.50], [7.5, 0.42]]);
+  const spX = mealKf(t, [[0, 0.02], [0.55, -0.02], [1.0, -0.06], [1.35, -0.03], [1.98, -0.16], [2.5, -0.16], [2.8, -0.04], [3.25, -0.20], [3.7, -0.06], [4.1, 0.03], [5.2, 0.03], [5.55, -0.06], [6.0, -0.03], [6.3, -0.12], [6.45, -0.16], [6.7, -0.02], [7.0, -0.10], [7.5, 0.02]]);
+  const spY = mealKf(t, [[0, 0.20], [0.55, 0.15], [1.0, 0.12], [1.35, 0.18], [1.98, 0.30], [2.5, 0.30], [2.8, 0.15], [3.25, 0.28], [3.7, 0.12], [4.1, 0.10], [5.2, 0.10], [5.55, 0.12], [6.0, 0.18], [6.3, 0.25], [6.45, 0.30], [6.7, 0.20], [7.5, 0.20]]);
+  const hdX = mealKf(t, [[0, 0.12], [0.55, -0.10], [1.0, -0.22], [1.35, -0.05], [1.98, -0.16], [2.5, -0.12], [2.8, -0.08], [3.7, 0.02], [4.2, 0.14], [5.2, 0.10], [5.55, -0.12], [6.0, -0.05], [6.45, -0.16], [6.7, 0.04], [7.5, 0.08]]);
+  const bob = mealKf(t, [[0, 0], [1.0, 0.035], [1.35, 0.012], [1.98, 0.028], [2.5, 0.028], [2.8, 0.005], [3.25, 0.01], [3.7, 0], [4.1, 0.002], [5.2, 0.002], [5.55, 0.035], [6.0, 0.012], [6.45, 0.028], [6.7, 0], [7.5, 0]]);
+  const br = Math.sin(t * 1.9);
+  return {
+    spineX: spX + 0.006 * br, spineY: spY + 0.02 * Math.sin(t * 0.8), spineZ: 0.01 * br,
+    headX: hdX, headY: 0.04 * Math.sin(t * 0.7),
+    hipL: -0.02, hipR: 0.02, hipLz: 0.02, hipRz: -0.02, kneeL: 0.04, kneeR: 0.04,
+    armLx: armL, armLz: armLz, elbowL: elbL,
+    armRx: armR, armRz: armRz, elbowR: elbR,
+    bob: bob + 0.003 * br, eye: 1,
+  };
+}
+
+function poseMealTake(t) {
+  // 右手从平底锅把菜盛起 → 收回端到胸前
+  const armR = mealKf(t, [[0, 0.85], [0.3, 0.90], [0.72, 1.38], [0.85, 1.30], [1.20, 0.90], [1.50, 0.84], [2.60, 0.86]]);
+  const elbR = mealKf(t, [[0, 1.00], [0.35, 0.60], [0.72, -0.30], [0.85, -0.24], [1.20, 0.35], [1.50, 0.98], [2.60, 1.00]]);
+  // 左手配合端盘
+  const armL = mealKf(t, [[0, 0.80], [0.35, 0.85], [0.72, 1.28], [0.90, 1.20], [1.20, 0.88], [1.50, 0.80], [2.60, 0.82]]);
+  const elbL = mealKf(t, [[0, 0.90], [0.35, 0.60], [0.72, -0.15], [0.90, -0.10], [1.20, 0.40], [1.50, 0.95], [2.60, 0.98]]);
+  const spX = mealKf(t, [[0, 0.02], [0.72, -0.16], [0.95, -0.10], [1.20, 0.02], [2.60, 0.03]]);
+  const spY = mealKf(t, [[0, 0.15], [0.72, 0.30], [1.20, 0.18], [2.60, 0.18]]);
+  const hdX = mealKf(t, [[0, 0.10], [0.72, 0.18], [1.20, 0.10], [2.60, 0.08]]);
+  const br = Math.sin(t * 2.1);
+  return {
+    spineX: spX + 0.004 * br, spineY: spY, spineZ: 0.012 * br,
+    headX: hdX, headY: 0.10 * Math.sin(t * 0.9), headZ: 0.02 * Math.sin(t * 0.6),
+    hipL: -0.02, hipR: 0.02, hipLz: 0.02, hipRz: -0.02, kneeL: 0.05, kneeR: 0.05,
+    armLx: armL, armLz: 0.48, elbowL: elbL,
+    armRx: armR, armRz: -0.58, elbowR: elbR,
+    bob: 0.004 * br, eye: 1,
+  };
+}
+
+function poseMealIsland(t) {
+  const place = mealKf(t, [[0, 1], [0.62, 0]]);            // 1=放下盘子 → 0=开吃
+  const cyc = Math.max(0, t - 0.62);
+  const env = Math.min(1, Math.max(0, (t - 0.62) / 0.35)) * Math.min(1, Math.max(0, (5.05 - t) / 0.25));
+  const base = Math.sin(cyc * 5.3) * 0.5 + 0.5;
+  const k = Math.pow(base, 1.15) * env;                    // 0=低头夹菜 1=送到嘴边
+  const br = Math.sin(t * 1.8);
+  let spX, armR, elbR, armL, elbL, hdX;
+  if (place > 0) {
+    // 双手把盘子放到岛台面上
+    spX = -0.10 - 0.14 * place;
+    armR = 0.82 + 0.34 * place; elbR = 0.30 - 0.42 * place;
+    armL = 0.80 + 0.32 * place; elbL = 0.28 - 0.38 * place;
+    hdX = 0.18 + 0.12 * place;
+  } else if (t < 5.30) {
+    // 开吃：右手筷子在盘子和嘴之间来回；左手扶着台面/碗边
+    spX = -0.14 + 0.08 * k;
+    armR = 0.84 - 0.04 * k; elbR = 0.38 + 0.98 * k;
+    armL = 0.92 + 0.02 * br; elbL = 0.42 + 0.03 * br;
+    hdX = 0.30 - 0.12 * k;
+  } else {
+    // 端碗收尾
+    const u = mealKf(t, [[5.30, 0], [5.80, 1]]);
+    spX = -0.22 + 0.17 * u;
+    armR = 0.92 - 0.08 * u; elbR = 0.15 + 0.85 * u;
+    armL = 0.90 - 0.08 * u; elbL = 0.18 + 0.78 * u;
+    hdX = 0.26 - 0.14 * u;
+  }
+  return {
+    spineX: spX + 0.008 * br, spineY: 0.30 + 0.03 * Math.sin(t * 0.7), spineZ: 0.012 * br,
+    headX: hdX, headY: 0.05 * Math.sin(t * 0.8), headZ: 0.02 * Math.sin(t * 0.55),
+    hipL: -0.02, hipR: 0.02, hipLz: 0.03, hipRz: -0.03, kneeL: 0.04, kneeR: 0.04,
+    armLx: armL, armLz: 0.48, elbowL: elbL,
+    armRx: armR, armRz: -0.55, elbowR: elbR,
+    bob: 0.004 * br, eye: 1,
+  };
+}
+
+function poseMealDish(t) {
+  // 右手：端碗筷 → 俯身送进洗碗机碗篮 → 直起 → 按启动键 → 收手
+  const armR = mealKf(t, [[0, 0.85], [0.6, 0.85], [1.0, 0.90], [1.4, 0.88], [1.95, 1.55], [2.25, 1.85], [2.85, 2.02], [3.2, 1.45], [3.7, 0.55], [4.65, 0.45], [5.0, 1.42], [5.25, 1.46], [5.6, 0.80], [6.0, 0.35], [6.6, 0.35]]);
+  const elbR = mealKf(t, [[0, 1.00], [0.6, 1.00], [1.4, 0.95], [1.95, -0.30], [2.25, -0.42], [2.85, -0.50], [3.2, -0.10], [3.7, 0.45], [4.65, 0.35], [5.0, 0.00], [5.25, -0.05], [5.6, 0.50], [6.0, 0.30], [6.6, 0.30]]);
+  const spX = mealKf(t, [[0, 0.02], [0.6, 0.02], [1.4, -0.15], [1.95, -1.20], [2.25, -1.30], [2.85, -1.35], [3.2, -0.95], [3.7, -0.12], [4.0, -0.10], [4.5, -0.06], [5.0, -0.10], [5.6, -0.02], [6.6, 0.02]]);
+  const spY = mealKf(t, [[0, 0.20], [1.4, 0.15], [2.0, 0.08], [2.85, 0.08], [3.7, 0.12], [5.0, 0.26], [5.6, 0.15], [6.0, 0.08], [6.6, 0.08]]);
+  // 左手：按下洗碗机门 → 扶门打开 → 托碗 → 直起 → 推门关上 → 收手
+  const armL = mealKf(t, [[0, 0.80], [0.6, 0.80], [0.95, 0.95], [1.35, 0.72], [1.95, 1.55], [2.4, 1.75], [2.85, 1.92], [3.2, 0.90], [3.7, 0.35], [4.0, 1.02], [4.35, 1.02], [4.65, 0.50], [6.0, 0.30], [6.6, 0.30]]);
+  const elbL = mealKf(t, [[0, 0.95], [0.6, 0.95], [0.95, -0.15], [1.35, 0.30], [1.95, -0.30], [2.4, -0.40], [2.85, -0.48], [3.2, -0.05], [3.7, 0.35], [4.0, 0.05], [4.35, 0.08], [4.65, 0.35], [6.0, 0.30], [6.6, 0.30]]);
+  const hdX = mealKf(t, [[0, 0.10], [0.6, 0.10], [1.4, 0.18], [1.95, 0.34], [2.85, 0.36], [3.2, 0.26], [3.7, 0.08], [4.65, 0.06], [5.0, 0.02], [5.6, 0.10], [6.6, 0.06]]);
+  const br = Math.sin(t * 1.9);
+  return {
+    spineX: spX + 0.006 * br, spineY: spY, spineZ: 0.008 * br,
+    headX: hdX, headY: 0.03 * Math.sin(t * 0.7),
+    hipL: -0.02, hipR: 0.02, hipLz: 0.03, hipRz: -0.03, kneeL: 0.05, kneeR: 0.05,
+    armLx: armL, armLz: 0.48, elbowL: elbL,
+    armRx: armR, armRz: -0.52, elbowR: elbR,
+    bob: 0.004 * br, eye: 1,
+  };
+}
+
 /* —— 动捕版动作：cook / eat / watch_tv 全身（或上半身）由 CMU 真人动捕驱动；sleep 仍为程序化姿态 —— */
 const MOCAP_EAT_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.50, hipR: -1.50, hipLz: 0.06, hipRz: -0.06, kneeL: 1.50, kneeR: 1.50 });
 const MOCAP_TV_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.48, hipR: -1.40, hipLz: 0.07, hipRz: -0.03, kneeL: 1.42, kneeR: 1.50, armLx: -0.22, armLz: -0.26, elbowL: -0.62, armRx: -0.22, armRz: 0.26, elbowR: -0.62 });
 const WALK_CLIP_RATE = MOCAP_CLIPS.walk ? MOCAP_CLIPS.walk.rate : 1;
 function poseForAction(id, t) {
+  if (id === 'meal_fridge') return poseMealFridge(t);
+  if (id === 'meal_oven') return poseMealOven(t);
+  if (id === 'meal_stove') return { mocap: 'cook', t: t * 1.08, base: RESIDENT_ZERO, bob: 0 };
+  if (id === 'meal_take') return poseMealTake(t);
+  if (id === 'meal_island_eat') return poseMealIsland(t);
+  if (id === 'meal_dish') return poseMealDish(t);
   if (id === 'cook') return { mocap: 'cook', t: t, base: RESIDENT_ZERO, bob: 0 };
   if (id === 'eat') return { mocap: 'eat', t: t, base: MOCAP_EAT_BASE, bob: 0 };
   if (id === 'watch_tv') return poseWatch(t);
@@ -6230,7 +6560,7 @@ function showResidentProps(id) {
   const P = resident.props;
   P.bowl.visible = id === 'eat';
   P.spoon.visible = id === 'eat';
-  P.pan.visible = id === 'cook';
+  P.pan.visible = (id === 'cook' || id === 'meal_stove' || id === 'meal_take');
 }
 function hideResidentProps() {
   const P = resident.props;
@@ -6261,12 +6591,355 @@ const sim = {
   node: 'kitchen_o', offNode: false, onEdge: null,
   path: [], settle: null,
   needs: { energy: 1, hunger: 2, fun: 0 },   // 缺口 0~3：0=不缺，3=最缺
-  thought: '',
+  thought: '', chain: null,
 };
 
 const resident = buildResident();
 scene.add(resident.rig.root);
 sim.x = RESIDENT_NODE_W.kitchen_o.x; sim.z = RESIDENT_NODE_W.kitchen_o.z; sim.yaw = 0;
+
+/* ============================================================
+   10b. 做饭—吃饭—收拾 动作链（meal）
+   冰箱（左上门可开合，随机披萨 / 米饭 / 饭菜 / 炸鸡之一）
+   → 烤箱加热 或 燃气灶 + 锅具烧菜（随机二选一）
+   → 端到岛台北沿吃饭（筷子逐口吃完）
+   → 碗筷拿去洗碗机（门翻开、放进碗篮、按启动灯亮）收拾
+   三条既有约束继续成立：不控灯 / 动作与灯开关无关 / 场景无时间概念
+   ============================================================ */
+const meal = { active: false, foodIdx: 0, branch: 'stove', panDirty: false, eaten: false, foodState: 'fridge' };
+
+function buildMealProps() {
+  const pm = (color, o = {}) => {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.72, metalness: o.m ?? 0.02 });
+    m.emissive = new THREE.Color(o.eiCol ?? color); m.emissiveIntensity = o.ei ?? 0.24;
+    return m;
+  };
+  const mk = (geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
+    const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz);
+    o.castShadow = true; o.receiveShadow = true; return o;
+  };
+  const FS = 0.86;   // 食材整体缩放（适配 CC 0.73 身高比例，也能放进冰箱搁板）
+  const mPlate = pm(0xf6f3ec, { r: 0.35, ei: 0.22 });
+  const mPlateDk = pm(0xe7e0d2, { r: 0.45, ei: 0.2 });
+  const makePlate = (r = 0.088) => {
+    const g = new THREE.Group();
+    g.add(mk(new THREE.CylinderGeometry(r, r * 0.78, 0.012, 26), mPlate, 0, 0.006, 0));
+    g.add(mk(new THREE.CylinderGeometry(r * 0.75, r * 0.72, 0.004, 24), mPlateDk, 0, 0.013, 0));
+    return g;
+  };
+  // ① 披萨：白盘 + 两片扇形披萨（饼边 / 芝士 / 香肠 / 罗勒）
+  const makePizza = () => {
+    const g = new THREE.Group(); const parts = [];
+    g.add(makePlate(0.090));
+    const mkSlice = (rot, offx, offz) => {
+      const sg = new THREE.Group();
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.absarc(0, 0, 0.072, -Math.PI / 2 - 0.56, -Math.PI / 2 + 0.56, false);
+      shape.closePath();
+      const crust = mk(new THREE.ExtrudeGeometry(shape, { depth: 0.011, bevelEnabled: false }), pm(0xd99a45, { r: 0.8, ei: 0.26 }));
+      crust.rotation.x = -Math.PI / 2; crust.position.y = 0.014; sg.add(crust);
+      const chShape = new THREE.Shape();
+      chShape.moveTo(0, 0);
+      chShape.absarc(0, 0, 0.064, -Math.PI / 2 - 0.52, -Math.PI / 2 + 0.52, false);
+      chShape.closePath();
+      const cheese = mk(new THREE.ExtrudeGeometry(chShape, { depth: 0.005, bevelEnabled: false }), pm(0xf4c84f, { r: 0.6, ei: 0.3 }));
+      cheese.rotation.x = -Math.PI / 2; cheese.position.y = 0.025; sg.add(cheese);
+      const pepMat = pm(0xb93a2c, { r: 0.55, ei: 0.25 });
+      for (const p of [[0.0, -0.034], [-0.016, 0.014], [0.018, 0.010]]) sg.add(mk(new THREE.CylinderGeometry(0.0095, 0.0095, 0.004, 12), pepMat, p[0], 0.031, p[1]));
+      const rim = mk(new THREE.TorusGeometry(0.068, 0.0065, 8, 14, 1.06), pm(0xc98a3c, { r: 0.82, ei: 0.22 }));
+      rim.rotation.x = -Math.PI / 2; rim.rotation.z = Math.PI / 2 - 0.53; rim.position.y = 0.020; sg.add(rim);
+      sg.position.set(offx, 0, offz); sg.rotation.y = rot;
+      return sg;
+    };
+    const s1 = mkSlice(0.35, -0.022, -0.016); g.add(s1); parts.push(s1);
+    const s2 = mkSlice(2.9, 0.024, 0.020); g.add(s2); parts.push(s2);
+    return { g, parts };
+  };
+  // ② 米饭：白瓷碗 + 饭堆 + 黑芝麻
+  const makeRice = () => {
+    const g = new THREE.Group(); const parts = [];
+    const mBowl = pm(0xfbf2e4, { r: 0.3, ei: 0.22 });
+    mBowl.side = THREE.DoubleSide;
+    g.add(mk(new THREE.SphereGeometry(0.066, 22, 12, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mBowl, 0, 0.064, 0, 1, 0.98, 1));
+    const lip = mk(new THREE.TorusGeometry(0.0645, 0.0042, 8, 24), pm(0xf2e6d2, { r: 0.3, ei: 0.2 }), 0, 0.064, 0); lip.rotation.x = Math.PI / 2; g.add(lip);
+    const mRice = pm(0xfffdf5, { r: 0.85, ei: 0.26 });
+    const mound = mk(new THREE.SphereGeometry(0.057, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), mRice, 0, 0.060, 0, 1, 0.62, 1);
+    g.add(mound); parts.push(mound);
+    const ses = new THREE.Group();
+    for (const s of [[0.012, 0.012], [-0.018, 0.006], [0.004, -0.02], [-0.006, 0.022]]) ses.add(mk(new THREE.SphereGeometry(0.0028, 6, 5), pm(0x2e2a26, { r: 0.5, ei: 0.1 }), s[0], 0.095, s[1]));
+    g.add(ses); parts.push(ses);
+    return { g, parts };
+  };
+  // ③ 饭菜：白盘 + 米饭 + 红烧肉块 + 西兰花 + 胡萝卜片
+  const makeMeal = () => {
+    const g = new THREE.Group(); const parts = [];
+    g.add(makePlate(0.094));
+    const mRice = pm(0xfffdf5, { r: 0.85, ei: 0.26 });
+    const rice = mk(new THREE.SphereGeometry(0.044, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), mRice, -0.034, 0.014, 0.004, 1, 0.72, 1);
+    g.add(rice); parts.push(rice);
+    const meat = new THREE.Group();
+    const mMeat = pm(0x9a5630, { r: 0.5, ei: 0.22 });
+    for (const c of [[0.030, -0.030, 0.4], [0.048, -0.010, 1.2], [0.028, 0.006, 2.2]]) {
+      const cube = mk(new THREE.BoxGeometry(0.026, 0.020, 0.024), mMeat, c[0], 0.024, c[1]); cube.rotation.y = c[2]; meat.add(cube);
+    }
+    g.add(meat); parts.push(meat);
+    const veg = new THREE.Group();
+    const mBro = pm(0x4c9a45, { r: 0.8, ei: 0.25 }); const mStem = pm(0x9cc07a, { r: 0.8, ei: 0.2 });
+    for (const p of [[-0.004, -0.042], [0.016, -0.052]]) {
+      veg.add(mk(new THREE.CylinderGeometry(0.006, 0.008, 0.022, 8), mStem, p[0], 0.026, p[1]));
+      veg.add(mk(new THREE.SphereGeometry(0.016, 10, 8), mBro, p[0], 0.044, p[1], 1, 0.8, 1));
+    }
+    const mCar = pm(0xe8822e, { r: 0.6, ei: 0.25 });
+    for (const p of [[-0.046, -0.030], [-0.032, -0.048]]) veg.add(mk(new THREE.CylinderGeometry(0.011, 0.011, 0.006, 12), mCar, p[0], 0.022, p[1]));
+    g.add(veg); parts.push(veg);
+    return { g, parts };
+  };
+  // ④ 炸鸡：红白格子吸油纸 + 三只炸鸡腿
+  const makeChicken = () => {
+    const g = new THREE.Group(); const parts = [];
+    const paperCv = document.createElement('canvas'); paperCv.width = paperCv.height = 64;
+    const pg = paperCv.getContext('2d'); pg.fillStyle = '#f7f1e6'; pg.fillRect(0, 0, 64, 64);
+    pg.fillStyle = '#d94a38'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) pg.fillRect(i * 16, j * 16, 16, 16);
+    const paperTex = new THREE.CanvasTexture(paperCv); paperTex.colorSpace = THREE.SRGBColorSpace; paperTex.wrapS = paperTex.wrapT = THREE.RepeatWrapping; paperTex.repeat.set(2.2, 2.2);
+    g.add(mk(new THREE.CylinderGeometry(0.092, 0.074, 0.014, 24), mPlate, 0, 0.007, 0));
+    g.add(mk(new THREE.CylinderGeometry(0.086, 0.082, 0.004, 24), new THREE.MeshStandardMaterial({ map: paperTex, roughness: 0.8, emissive: 0xffffff, emissiveMap: paperTex, emissiveIntensity: 0.18 }), 0, 0.016, 0));
+    const mCrisp = pm(0xb46a2b, { r: 0.72, ei: 0.24 }); const mBone = pm(0xf3ead8, { r: 0.5, ei: 0.2 });
+    for (const d of [[-0.026, -0.012, 0.5, 0.5], [0.026, -0.006, -0.6, 0.55], [0.0, 0.030, 0.15, 0.35]]) {
+      const dg = new THREE.Group();
+      dg.add(mk(new THREE.SphereGeometry(0.024, 12, 10), mCrisp, 0, 0.030, 0, 1.0, 0.85, 1.35));
+      const bn = mk(new THREE.CylinderGeometry(0.0045, 0.0055, 0.045, 8), mBone, 0, 0.036, 0.040); bn.rotation.x = Math.PI / 2 - 0.35; dg.add(bn);
+      dg.add(mk(new THREE.SphereGeometry(0.0075, 8, 6), mBone, 0, 0.044, 0.062));
+      dg.position.set(d[0], 0.012, d[1]); dg.rotation.y = d[2]; dg.rotation.x = d[3] * 0.35; g.add(dg); parts.push(dg);
+    }
+    return { g, parts };
+  };
+  const defs = [
+    { id: 'pizza', name: '披萨', make: makePizza },
+    { id: 'rice', name: '米饭', make: makeRice },
+    { id: 'meal', name: '饭菜', make: makeMeal },
+    { id: 'chicken', name: '炸鸡', make: makeChicken },
+  ];
+  const foods = defs.map((d) => {
+    const r = d.make(); r.g.scale.setScalar(FS); scene.add(r.g); r.g.visible = false;
+    return { id: d.id, name: d.name, group: r.g, parts: r.parts };
+  });
+  // 筷子（吃饭时握在右手，洗碗时随碗入洗碗机）
+  const chop = new THREE.Group(); chop.rotation.order = 'YXZ';
+  const mChop = pm(0x7a4c2a, { r: 0.5, ei: 0.18 });
+  for (const dx of [-0.0045, 0.0045]) {
+    const stick = mk(new THREE.CylinderGeometry(0.0022, 0.0032, 0.205, 6), mChop, dx, 0, 0);
+    stick.rotation.z = dx * 10; chop.add(stick);
+  }
+  chop.visible = false; scene.add(chop);
+  return { foods, chop };
+}
+const mealProps = buildMealProps();
+
+function resetMeal() {
+  meal.active = false; meal.eaten = false; meal.panDirty = false; meal.foodState = 'fridge';
+  if (KIT_FX.fridgeDoor) KIT_FX.fridgeDoor.rotation.y = 0;
+  if (KIT_FX.ovenDoor) KIT_FX.ovenDoor.rotation.z = 0;
+  if (KIT_FX.dishDoor) KIT_FX.dishDoor.rotation.z = 0;
+  if (KIT_FX.flame) KIT_FX.flame.visible = false;
+  if (KIT_FX.dishLedMat) KIT_FX.dishLedMat.emissiveIntensity = 0;
+  if (KIT_FX.ovenWinMat) KIT_FX.ovenWinMat.emissiveIntensity = 0.42;
+  if (KIT_FX.ovenCavMat) KIT_FX.ovenCavMat.emissiveIntensity = 0.55;
+  if (KIT_FX.flameMats) { KIT_FX.flameMats[0].opacity = 0.9; KIT_FX.flameMats[1].opacity = 0.55; }
+  if (mealProps) {
+    mealProps.chop.visible = false;
+    for (let i = 0; i < mealProps.foods.length; i++) {
+      const fd = mealProps.foods[i];
+      fd.group.position.copy(KIT_FX.fridgeHomes[i]); fd.group.rotation.set(0, 0, 0); fd.group.visible = false;
+      for (const pt of fd.parts) pt.visible = true;
+    }
+  }
+  if (resident && resident.props) resident.props.pan.visible = false;
+}
+
+function mealStepThought(prev, next) {
+  const nm = mealProps.foods[meal.foodIdx].name;
+  if (prev === 'meal_fridge') return next === 'meal_oven' ? '拿了' + nm + '，放进烤箱热一下' : '拿了' + nm + '，去灶台用锅炒一炒';
+  if (prev === 'meal_oven') return '热好了，把' + nm + '端到岛台吃';
+  if (prev === 'meal_stove') return nm + '炒好了，装盘端走';
+  if (prev === 'meal_take') return '装好盘了，端到岛台开吃';
+  if (prev === 'meal_island_eat') return '吃光了，把碗筷送去洗碗机';
+  return (RESIDENT_ACTIONS[next] && RESIDENT_ACTIONS[next].thought) || '';
+}
+
+/* 每帧驱动：冰箱/烤箱/洗碗机门角度、灶火、指示灯、食材位置与吃饭进度、筷子 */
+const _mHandR = new THREE.Vector3(), _mHandL = new THREE.Vector3(), _mHandPos = new THREE.Vector3(), _mTmpA = new THREE.Vector3(), _mTmpB = new THREE.Vector3();
+function updateMealFx(now) {
+  const t = now * 0.001;
+  const M = meal, MP = mealProps, FX = KIT_FX, P = resident.props, rig = resident.rig;
+  if (!MP) return;
+  const foods = MP.foods, F = foods[M.foodIdx] || foods[0];
+  const act = sim.action, st = sim.state;
+  const inAct = (st === 'act'), stDown = (st === 'settle' && sim.settle && sim.settle.dir === 'down'), stUp = (st === 'settle' && sim.settle && sim.settle.dir === 'up');
+  const settleAct = (st === 'settle' && sim.settle) ? sim.settle.action : null;
+  const tt = sim.t;
+
+  // ---- 门 / 火 / 灯 驱动量 ----
+  let frAmt = 0, ovAmt = 0, ovHeat = 0, dwAmt = 0, flame = 0, ledOn = 0;
+  if (M.active) {
+    if (act === 'meal_fridge' && inAct) frAmt = mealKf(tt, [[0, 0], [0.5, 0], [1.35, 1], [2.95, 1], [3.9, 0], [4.7, 0]]);
+    if (act === 'meal_oven' && inAct) {
+      ovAmt = mealKf(tt, [[0, 0], [0.55, 0], [1.35, 1], [2.80, 1], [3.70, 0], [5.20, 0], [6.00, 1], [6.70, 1], [7.50, 0]]);
+      ovHeat = mealKf(tt, [[3.70, 0], [3.95, 1], [5.15, 1], [5.35, 0]]);
+    }
+    if (act === 'meal_stove' && inAct) flame = mealKf(tt, [[0.25, 0], [0.5, 1], [4.6, 1], [4.95, 0]]);
+    if (act === 'meal_dish') {
+      dwAmt = inAct ? mealKf(tt, [[0, 0], [0.6, 0], [1.4, 1], [3.8, 1], [4.7, 0], [6.6, 0]]) : 0;
+      ledOn = ((inAct && tt >= 5.15) || (stUp && settleAct === 'meal_dish')) ? 1 : 0;
+    }
+  }
+  if (FX.fridgeDoor) FX.fridgeDoor.rotation.y = frAmt * 1.45;
+  if (FX.ovenDoor) FX.ovenDoor.rotation.z = -ovAmt * 1.72;
+  if (FX.dishDoor) FX.dishDoor.rotation.z = -dwAmt * 1.52;
+  if (FX.ovenWinMat) FX.ovenWinMat.emissiveIntensity = 0.42 + ovHeat * (0.55 + 0.25 * Math.sin(t * 16));
+  if (FX.ovenCavMat) FX.ovenCavMat.emissiveIntensity = 0.55 + ovHeat * (0.55 + 0.22 * Math.sin(t * 14));
+  if (FX.dishLedMat) FX.dishLedMat.emissiveIntensity = ledOn * (1.5 + 0.7 * Math.sin(t * 4));
+  if (FX.flame) {
+    FX.flame.visible = flame > 0.02;
+    if (FX.flame.visible) {
+      const fl = 0.9 + 0.12 * Math.sin(t * 23) + 0.06 * Math.sin(t * 37);
+      FX.flame.scale.set(1 + 0.05 * Math.sin(t * 19), 1, 1 + 0.05 * Math.cos(t * 21));
+      FX.flameMats[0].opacity = 0.85 * flame * fl; FX.flameMats[1].opacity = 0.55 * flame * fl;
+    }
+  }
+  // 平底锅显隐（普通烧饭做菜 / 做饭链的燃气灶段 / 炒完后锅留在灶上直到收拾完）
+  P.pan.visible = (act === 'cook' && inAct) || (M.active && (act === 'meal_stove' || act === 'meal_take' || M.panDirty));
+
+  // ---- 食材：先全部归位隐藏，再按当前步骤摆位 ----
+  for (let i = 0; i < foods.length; i++) {
+    const fd = foods[i];
+    fd.group.position.copy(FX.fridgeHomes[i]); fd.group.rotation.set(0, 0, 0); fd.group.visible = false;
+  }
+  if (rig.bones.RightHand) rig.bones.RightHand.getWorldPosition(_mHandR); else _mHandR.set(sim.x, 0.70, sim.z);
+  if (rig.bones.LeftHand) rig.bones.LeftHand.getWorldPosition(_mHandL); else _mHandL.copy(_mHandR);
+  const fwX = Math.sin(sim.yaw), fwZ = Math.cos(sim.yaw);
+  _mHandPos.set(_mHandR.x + fwX * 0.050, _mHandR.y - 0.038, _mHandR.z + fwZ * 0.050);
+  const handPos = _mHandPos, home = FX.fridgeHomes[M.foodIdx] || FX.fridgeHomes[0];
+
+  if (M.active) {
+    if (frAmt > 0.02) for (const fd of foods) if (fd !== F) fd.group.visible = true;   // 冰箱门开着：其余食材也露出来
+    const putHand = () => { F.group.position.copy(handPos); F.group.visible = true; };
+    const putHome = () => { F.group.position.copy(home); F.group.visible = frAmt > 0.02; };
+    if (act === 'meal_fridge') {
+      if (stDown || (inAct && tt < 2.3)) putHome();
+      else if (inAct && tt < 2.75) { const k = mealKf(tt, [[2.3, 0], [2.75, 1]]); F.group.position.lerpVectors(home, handPos, k); F.group.visible = true; }
+      else putHand();
+    } else if (act === 'meal_oven') {
+      if (st === 'walk' || stDown) putHand();
+      else if (inAct) {
+        if (tt < 1.35) putHand();
+        else if (tt < 1.98) { const k = mealKf(tt, [[1.35, 0], [1.98, 1]]); F.group.position.lerpVectors(handPos, FX.ovenSlot, k); F.group.visible = true; }
+        else if (tt < 3.70) { F.group.position.copy(FX.ovenSlot); F.group.visible = true; }
+        else if (tt < 5.90) { F.group.visible = false; }
+        else if (tt < 6.55) { const k = mealKf(tt, [[5.90, 0], [6.55, 1]]); F.group.position.lerpVectors(FX.ovenSlot, handPos, k); F.group.visible = true; }
+        else putHand();
+      } else putHand();
+    } else if (act === 'meal_stove') {
+      if (st === 'walk' || stDown || (inAct && tt < 0.45)) putHand();
+      else if (inAct) {
+        if (tt < 0.95) { const k = mealKf(tt, [[0.45, 0], [0.95, 1]]); F.group.position.lerpVectors(handPos, FX.panSlot, k); F.group.visible = true; }
+        else { F.group.position.copy(FX.panSlot); F.group.visible = true; }
+      } else { F.group.position.copy(FX.panSlot); F.group.visible = true; }
+    } else if (act === 'meal_take') {
+      if (st === 'walk' || stDown || (inAct && tt < 0.72)) { F.group.position.copy(FX.panSlot); F.group.visible = true; }
+      else if (inAct && tt < 1.15) { const k = mealKf(tt, [[0.72, 0], [1.15, 1]]); F.group.position.lerpVectors(FX.panSlot, handPos, k); F.group.visible = true; }
+      else putHand();
+    } else if (act === 'meal_island_eat') {
+      if (st === 'walk') putHand();
+      else if (stDown) putHand();
+      else if (inAct) {
+        if (tt < 0.60) { const k = mealKf(tt, [[0, 0], [0.60, 1]]); F.group.position.lerpVectors(handPos, FX.islandEatSlot, k); F.group.visible = true; }
+        else if (tt < 5.05) { F.group.position.copy(FX.islandEatSlot); F.group.visible = true; }
+        else if (tt < 5.55) { const k = mealKf(tt, [[5.05, 0], [5.55, 1]]); F.group.position.lerpVectors(FX.islandEatSlot, handPos, k); F.group.visible = true; }
+        else putHand();
+      } else putHand();
+    } else if (act === 'meal_dish') {
+      if (st === 'walk' || stDown) putHand();
+      else if (inAct) {
+        if (tt < 2.25) putHand();
+        else if (tt < 2.85) { const k = mealKf(tt, [[2.25, 0], [2.85, 1]]); F.group.position.lerpVectors(handPos, FX.dishSlot, k); F.group.visible = true; }
+        else if (tt < 4.45) { F.group.position.copy(FX.dishSlot); F.group.visible = true; }
+        else F.group.visible = false;
+      } else F.group.visible = false;
+    } else putHand();
+    F.group.rotation.y = sim.yaw;
+  }
+
+  // ---- 吃饭进度：可吃的部分按顺序消失（吃完保持光盘状态直到收拾完重置） ----
+  for (const fd of foods) {
+    if (fd !== F) { for (const pt of fd.parts) pt.visible = true; continue; }
+    if (act === 'meal_island_eat' && inAct) {
+      const pr = mealKf(tt, [[0.9, 0], [4.9, 1]]);
+      const n = F.parts.length;
+      for (let i = 0; i < n; i++) F.parts[i].visible = pr < (i + 0.45) / n;
+      if (tt >= 4.9) M.eaten = true;
+    } else {
+      for (const pt of F.parts) pt.visible = !M.eaten;
+    }
+  }
+
+  // ---- 筷子 ----
+  const ch = MP.chop;
+  let chVis = false;
+  if (M.active) {
+    if (act === 'meal_island_eat' && ((inAct && tt >= 0.75) || stUp)) chVis = true;
+    else if (act === 'meal_dish') chVis = true;
+  }
+  if (chVis) {
+    if (act === 'meal_dish') {
+      if (st === 'walk' || stDown || (inAct && tt < 2.25)) {
+        ch.visible = true; ch.rotation.set(0.35, sim.yaw, 0);
+        ch.position.set(_mHandR.x + fwX * 0.03, _mHandR.y - 0.02, _mHandR.z + fwZ * 0.03);
+      } else if (inAct && tt < 2.85) {
+        const k = mealKf(tt, [[2.25, 0], [2.85, 1]]);
+        ch.visible = true;
+        _mTmpA.set(_mHandR.x + fwX * 0.03, _mHandR.y - 0.02, _mHandR.z + fwZ * 0.03);
+        ch.position.lerpVectors(_mTmpA, FX.dishSlotChop, k);
+        ch.rotation.set(0.35 + k * 1.1, sim.yaw, 0);
+      } else if (inAct && tt < 4.45) {
+        ch.visible = true; ch.position.copy(FX.dishSlotChop); ch.rotation.set(1.45, sim.yaw, 0);
+      } else ch.visible = false;
+    } else {
+      if (inAct && tt < 5.05) {
+        ch.visible = true; ch.rotation.set(-1.12, sim.yaw, 0.05);
+        ch.position.set(_mHandR.x - fwX * 0.055, _mHandR.y + 0.045, _mHandR.z - fwZ * 0.055);
+      } else {
+        ch.visible = true; ch.rotation.set(0.35, sim.yaw, 0);
+        ch.position.set(_mHandR.x + fwX * 0.03, _mHandR.y - 0.02, _mHandR.z + fwZ * 0.03);
+      }
+    }
+  } else ch.visible = false;
+}
+
+function startMealChain() {
+  // 中断当前状态（与 startAction 开头一致）
+  if (sim.state === 'walk' && sim.onEdge) {
+    const a = sim.onEdge.a, b = sim.onEdge.b;
+    const da = Math.hypot(sim.x - RESIDENT_NODE_W[a].x, sim.z - RESIDENT_NODE_W[a].z);
+    const db = Math.hypot(sim.x - RESIDENT_NODE_W[b].x, sim.z - RESIDENT_NODE_W[b].z);
+    sim.node = da <= db ? a : b; sim.offNode = true; sim.onEdge = null;
+  } else if (sim.state === 'act' || sim.state === 'settle') {
+    snapToStand(sim.action || (sim.settle && sim.settle.action));
+    sim.state = 'idle'; sim.settle = null;
+  }
+  hideResidentProps(); resetMeal();
+  meal.active = true; meal.eaten = false; meal.panDirty = false; meal.foodState = 'fridge';
+  meal.foodIdx = Math.floor(Math.random() * 4);
+  meal.branch = Math.random() < 0.5 ? 'oven' : 'stove';
+  const steps = ['meal_fridge'];
+  if (meal.branch === 'oven') steps.push('meal_oven');
+  else steps.push('meal_stove', 'meal_take');
+  steps.push('meal_island_eat', 'meal_dish');
+  sim.chain = steps;
+  const first = sim.chain.shift();
+  sim.thought = RESIDENT_ACTIONS[first].thought;
+  startAction(first, true);
+}
 
 /* ---------- 面板引用与按钮 ---------- */
 const residentEl = document.getElementById('residentPanel');
@@ -6306,6 +6979,7 @@ const residentHots = [];
   addHot('watch_tv', 7164, 1790, 7672, 2930, 0.98);         // 客厅沙发
   addHot('eat', 6170, 4050, 6960, 4590, 0.92);              // 餐桌 + 四把餐椅
   addHot('cook', 6330, 5750, 6580, 6170, 1.06);             // 灶台
+  addHot('meal', 4975.4, 4620, 5281, 5020, 1.60);           // 冰箱 → 做饭吃饭整条动作链
 }
 
 function simPick(clientX, clientY) {
@@ -6333,13 +7007,16 @@ function handleSimPick(hit) {
 
 /* ---------- 状态机 ---------- */
 function snapToStand(id) {
-  const a = RESIDENT_SPOTS[id].standW;
+  const sp = RESIDENT_SPOTS[id] || RESIDENT_SPOTS.meal_fridge;
+  const a = sp.standW;
   sim.x = a.x; sim.z = a.z; sim.yaw = a.yaw; sim.pitch = 0; sim.baseY = 0;
-  sim.node = RESIDENT_STAND_NODE[id]; sim.offNode = false; sim.onEdge = null;
+  sim.node = RESIDENT_STAND_NODE[id] || 'fridge_stand'; sim.offNode = false; sim.onEdge = null;
 }
 
-function startAction(id) {
+function startAction(id, fromChain) {
+  if (id === 'meal') { startMealChain(); return; }
   const act = RESIDENT_ACTIONS[id]; if (!act) return;
+  if (!fromChain) { sim.chain = null; resetMeal(); }
   if (sim.state === 'walk' && sim.onEdge) {
     const a = sim.onEdge.a, b = sim.onEdge.b;
     const da = Math.hypot(sim.x - RESIDENT_NODE_W[a].x, sim.z - RESIDENT_NODE_W[a].z);
@@ -6358,7 +7035,7 @@ function startAction(id) {
   for (const nm of route) { const p = RESIDENT_NODE_W[nm]; wps.push({ x: p.x, z: p.z, node: nm }); }
   sim.offNode = false;
   sim.path = wps;
-  sim.thought = act.thought;
+  if (!fromChain) sim.thought = act.thought;
   sim.pitch = 0; sim.baseY = 0;
   if (wps.length) {
     sim.state = 'walk'; sim.t = 0;
@@ -6434,6 +7111,22 @@ function finishAction() {
   const id = sim.action, act = RESIDENT_ACTIONS[id];
   hideResidentProps();
   if (act.need) settleNeeds(act.need);
+  // —— 做饭动作链：还有下一步就接着走 ——
+  if (sim.chain && sim.chain.length) {
+    if (id === 'meal_stove') meal.panDirty = true;
+    const nextId = sim.chain.shift();
+    sim.thought = mealStepThought(id, nextId);
+    beginSettleUp(() => startAction(nextId, true));
+    return;
+  }
+  if (id === 'meal_dish') {
+    beginSettleUp(() => {
+      resetMeal();
+      if (sim.auto) decideNext();
+      else { sim.thought = '收拾好啦，等你安排'; }
+    });
+    return;
+  }
   if (id === 'cook') {
     if (sim.auto) {
       sim.thought = '烧好了，端去餐桌吃饭';
@@ -6456,7 +7149,7 @@ function decideNext() {
     return;
   }
   let pick;
-  if (n.hunger > 0 && n.hunger >= n.energy && n.hunger >= n.fun) pick = 'cook';
+  if (n.hunger > 0 && n.hunger >= n.energy && n.hunger >= n.fun) pick = 'meal';
   else if (n.energy > 0 && n.energy >= n.fun) pick = 'sleep';
   else pick = 'watch_tv';
   startAction(pick);
@@ -6470,8 +7163,10 @@ function setAuto(on) {
 
 function stopSim() {
   sim.auto = false;
+  sim.chain = null;
   sim.path = [];
   hideResidentProps();
+  resetMeal();
   if (sim.state === 'walk') {
     const a = sim.onEdge ? sim.onEdge.a : sim.node, b = sim.onEdge ? sim.onEdge.b : sim.node;
     const da = Math.hypot(sim.x - RESIDENT_NODE_W[a].x, sim.z - RESIDENT_NODE_W[a].z);
@@ -6517,7 +7212,7 @@ function syncResidentTransform() {
 function updateResidentFx(now) {
   const t = now * 0.001;
   const P = resident.props, root = resident.rig.root;
-  const cooking = (sim.state === 'act' && sim.action === 'cook');
+  const cooking = (sim.state === 'act' && (sim.action === 'cook' || sim.action === 'meal_stove'));
   for (let i = 0; i < P.steam.length; i++) {
     const sp = P.steam[i];
     if (!cooking) { sp.visible = false; continue; }
@@ -6538,12 +7233,14 @@ function updateResidentFx(now) {
     const sc = (0.10 + u * 0.09) * CC_SCALE; sp.scale.set(sc, sc, 1);
     sp.material.opacity = Math.sin(Math.PI * u) * 0.95;
   }
+  updateMealFx(now);
 }
 
 let _resUI = '';
 function syncResidentUI() {
-  const actId = (sim.state === 'walk' || sim.state === 'act') ? sim.action : (sim.state === 'settle' && sim.settle ? sim.settle.action : null);
-  const sig = [sim.state, actId, sim.thought, sim.auto ? 1 : 0, sim.needs.energy, sim.needs.hunger, sim.needs.fun, sim.settle ? sim.settle.dir : ''].join('|');
+  const rawAct = (sim.state === 'walk' || sim.state === 'act') ? sim.action : (sim.state === 'settle' && sim.settle ? sim.settle.action : null);
+  const actId = (rawAct && rawAct.indexOf('meal_') === 0) ? 'meal' : rawAct;
+  const sig = [sim.state, rawAct, sim.thought, sim.auto ? 1 : 0, sim.needs.energy, sim.needs.hunger, sim.needs.fun, sim.settle ? sim.settle.dir : ''].join('|');
   if (sig === _resUI) return;
   _resUI = sig;
   rNeedsEl.querySelectorAll('.rneed').forEach(row => {
@@ -6652,7 +7349,14 @@ decideNext();
 syncResidentUI();
 /* 调试 / 切换视角用：直接把小人放到某个动作的姿势位置并开始该动作 */
 function residentJumpTo(id) {
+  if (id === 'meal') id = 'meal_fridge';
   const sp = RESIDENT_SPOTS[id]; if (!sp) return;
+  if (id.indexOf('meal_') === 0 && !meal.active) {
+    resetMeal(); meal.active = true; meal.foodIdx = 0;
+    meal.branch = (id === 'meal_oven') ? 'oven' : 'stove';
+    meal.eaten = (id === 'meal_dish');
+    meal.panDirty = (id === 'meal_stove' || id === 'meal_take' || id === 'meal_island_eat' || id === 'meal_dish');
+  }
   const p = sp.poseW;
   sim.x = p.x; sim.z = p.z; sim.yaw = p.yaw; sim.pitch = p.pitch; sim.baseY = p.rootY;
   sim.node = RESIDENT_STAND_NODE[id]; sim.offNode = false; sim.onEdge = null; sim.path = [];
@@ -6664,11 +7368,31 @@ function residentJumpTo(id) {
   syncResidentUI();
 }
 
+/* 调试专用：直接把做饭链拨到某一步的某个时刻（foodIdx 0披萨/1米饭/2饭菜/3炸鸡；branch 'oven'|'stove'） */
+function mealJump(foodIdx, branch, id, t) {
+  resetMeal();
+  meal.active = true; meal.foodIdx = foodIdx | 0; meal.branch = branch === 'oven' ? 'oven' : 'stove';
+  meal.eaten = (id === 'meal_dish');
+  meal.panDirty = (id === 'meal_stove' || id === 'meal_take' || id === 'meal_island_eat' || id === 'meal_dish');
+  const sp = RESIDENT_SPOTS[id]; if (!sp) return;
+  const p = sp.poseW;
+  sim.chain = null;
+  sim.x = p.x; sim.z = p.z; sim.yaw = p.yaw; sim.pitch = 0; sim.baseY = 0;
+  sim.node = RESIDENT_STAND_NODE[id]; sim.offNode = false; sim.onEdge = null; sim.path = [];
+  sim.action = id; sim.state = 'act'; sim.t = t || 0; sim.settle = null;
+  sim.thought = RESIDENT_ACTIONS[id].thought;
+  showResidentProps(id);
+  applyResidentPose(poseForAction(id, sim.t));
+  syncResidentTransform();
+  updateResidentFx(performance.now());
+  syncResidentUI();
+}
+
 // 方便在控制台里看状态 / 调试：window.__sim / window.__res
 window.__sim = sim;
 window.__cc = resident.rig;
 window.__residentSpots = RESIDENT_SPOTS;
-window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
+window.__res = { startAction, stopSim, setAuto, decideNext, jumpTo: residentJumpTo, pick: simPick, pose: applyResidentPose, snap: syncResidentTransform, meal, mealProps, mealJump, startMealChain, resetMeal, freeze(p) { sim.state = 'frozen'; sim.action = null; if (p) applyResidentPose(p); syncResidentTransform(); } };
 
 let first = true;
 function tick(now) {
