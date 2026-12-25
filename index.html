@@ -5821,7 +5821,7 @@ const RESIDENT_SPOTS = {
   },
   watch_tv: {
     label: '客厅沙发', stand: { x: 7002, y: 2615, yaw: -Math.PI / 2 },      // 茶几与沙发之间，朝西看电视
-    pose: { x: 7285, y: 2615, yaw: -Math.PI / 2, rootY: RESIDENT_SOFA_ROOT },
+    pose: { x: 7225, y: 2615, yaw: -Math.PI / 2, rootY: RESIDENT_SOFA_ROOT },   // 坐垫前缘偏内，双膝小腿自然垂在沙发裙摆外，避免脚穿模
   },
   /* —— 做饭—吃饭—收拾 动作链各步站位 —— */
   meal_fridge: {
@@ -5954,7 +5954,7 @@ function buildResident() {
   const root = new THREE.Group(); root.name = 'resident'; root.rotation.order = 'YXZ';
   root.scale.setScalar(CC_SCALE);
   const rig = {
-    root, ready: false, bones: {}, rest: { q0: {}, pw: {} }, headBone: null,
+    root, ready: false, bones: {}, rest: { q0: {}, pw: {}, pwRel: {} }, headBone: null,
     headWorld: new THREE.Vector3(), hair: null, lids: null, lastPose: null, glbMeshes: [],
     applyPose: null,
   };
@@ -6046,12 +6046,14 @@ function buildResident() {
     // 先把所有骨骼复位到静止姿态，程序化动作再从干净状态叠加（避免残留动捕姿态）
     for (const nm of CC_BONE_NAMES) { const b = B[nm]; if (b) b.quaternion.copy(R.q0[nm]); }
     if (B.Hips && rig.restHipsPos) B.Hips.position.copy(rig.restHipsPos);
+    const F = (p.relFrame && R.pwRel) ? R.pwRel : R.pw;
     const set = (name, rx, ry, rz, arm) => {
       const b = B[name]; if (!b) return;
       _qA.setFromAxisAngle(_AX, rx || 0); _qB.setFromAxisAngle(_AY, ry || 0); _qC.setFromAxisAngle(_AZ, rz || 0);
       if (arm) _qD.copy(_qA).multiply(_qC); else _qD.copy(_qB).multiply(_qA).multiply(_qC);
       // local = qParentRest^-1 · D · qParentRest · qRestLocal
-      _qE.copy(R.pw[name]).invert().multiply(_qD).multiply(R.pw[name]);
+      const _pwf = F[name] || R.pw[name];
+      _qE.copy(_pwf).invert().multiply(_qD).multiply(_pwf);
       b.quaternion.copy(_qE).multiply(R.q0[name]);
     };
     set('Spine02', (p.spineX || 0) * 0.22, 0, 0);
@@ -6135,10 +6137,12 @@ function buildResident() {
         rig.glbMeshes.push(o);
       }
     });
+    const _qrRest0 = new THREE.Quaternion(); root.getWorldQuaternion(_qrRest0).invert();
     for (const nm of CC_BONE_NAMES) {
       const b = rig.bones[nm]; if (!b) continue;
       rig.rest.q0[nm] = b.quaternion.clone();
       const pw = new THREE.Quaternion(); b.parent.getWorldQuaternion(pw); rig.rest.pw[nm] = pw;
+      rig.rest.pwRel[nm] = _qrRest0.clone().multiply(pw);
     }
     rig.restHipsPos = rig.bones.Hips ? rig.bones.Hips.position.clone() : null;
     rig.rest.footFix = {};
@@ -6336,7 +6340,7 @@ function poseEat(t) {
 
 function poseWatch(t) {
   const laugh = Math.pow(Math.max(0, Math.sin(t * 2.7)), 4);
-  return { spineX: -0.10 + 0.012 * Math.sin(t * 1.4), spineZ: 0.02 * Math.sin(t * 1.13),
+  return { relFrame: true, spineX: -0.10 + 0.012 * Math.sin(t * 1.4), spineZ: 0.02 * Math.sin(t * 1.13),
     headX: -0.02 + 0.05 * laugh, headY: 0.10 * Math.sin(t * 0.45),
     hipL: -1.48, hipR: -1.40, hipLz: 0.07, hipRz: -0.03, kneeL: 1.42, kneeR: 1.50,
     armLx: -0.22, armLz: -0.26, elbowL: -0.62,
