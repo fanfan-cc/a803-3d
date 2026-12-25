@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/OqjohUYbUm" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/S3sj7uYgg5" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -29,10 +29,12 @@ jobs:
           grep -q "0xe6d2b6" /tmp/new_index.html
           grep -q "applyBedThrowPress" /tmp/new_index.html
           grep -q "bedThrowPress" /tmp/new_index.html
+          grep -q "__getRubblePair" /tmp/new_index.html
+          grep -q "rubbleMapTex" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: fix sleep clipping with bedding press"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: rubble stone pillar cladding material"; git push; fi
