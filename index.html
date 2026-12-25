@@ -2449,45 +2449,43 @@ function bed(x0, y0, x1, y1, withThrow = true) {
   lumbar.rotation.set(0.028, 0.045, -0.118);
   g.add(lumbar);
 
-  // —— 8. 棕灰粗织格纹流苏盖毯：斜铺床面、从右侧床沿垂落至床帮，底边带实体流苏（withThrow=false 时不铺）
+  // —— 8. 棕灰粗织格纹流苏盖毯：横向平铺床面（垂直于床长、不斜铺），从床沿整齐垂落至床帮，底边带实体流苏（withThrow=false 时不铺）
   if (withThrow) {
   const throwBase = TEX.bedThrow(); throwBase.repeat.set(2.35, 2.35);
   const throwMat = new THREE.MeshStandardMaterial({ map: throwBase, color: 0xffffff, roughness: 0.97, metalness: 0, side: THREE.DoubleSide });
-  const tTop = 0.80, zEdge = W - 0.022, xc0 = L * 0.40, xc1 = L * 0.675;
+  const tTop = 0.80, zEdge = W - 0.022, xc = L * 0.615;
   const hw = Math.min(0.29, W * 0.165);
   const throwTop = 0.708;
   const throwFn = (t, v) => {
-    const uTop = Math.min(1, t / tTop);
-    const xc = xc0 + (xc1 - xc0) * uTop;
     const dx = (v - 0.5) * 2 * hw;
-    const foldTop = 0.009 * Math.sin(v * 7.2 + t * 10.5 + 0.7) + 0.005 * Math.sin(v * 16.0 - t * 6.0 + 1.2)
-                  + 0.013 * Math.sin(Math.PI * Math.min(1, t / tTop)) * Math.sin(Math.PI * v);
+    // 只保留很轻的布面起伏，四边保持平直
+    const edgeFade = Math.sin(Math.PI * Math.min(1, Math.max(0, v)));
+    const foldTop = 0.006 * Math.sin(v * 7.2 + t * 8.5 + 0.7) * edgeFade
+                  + 0.010 * Math.sin(Math.PI * Math.min(1, t / tTop)) * edgeFade;
     const yTopHere = throwTop + foldTop;
     if (t <= tTop) {
       const z = 0.018 + (t / tTop) * (W - 0.040);
-      const x = xc + dx + 0.012 * Math.sin(v * 9.0 + t * 4.2 + 0.3);
-      return [x, yTopHere, z];
+      return [xc + dx, yTopHere, z];
     }
     const e = (t - tTop) / (1 - tTop);
-    const z = zEdge + 0.075 * Math.sin(e * Math.PI / 2) + 0.045 * e + 0.010 * e * Math.sin(v * 20.0 + 0.4);
-    const drop = 0.292;
-    const y = yTopHere - 0.064 * (1 - Math.cos(e * Math.PI / 2)) - drop * Math.pow(e, 1.18)
-            - Math.abs(Math.sin(v * 10.5 + 0.6)) * 0.032 * Math.pow(e, 0.85)
-            + Math.sin(v * 27.0 + 0.3) * 0.009 * e * e;
-    const x = xc + dx * (1 - 0.14 * e) + 0.014 * Math.sin(v * 8.0 + 0.8) * e;
+    const z = zEdge + 0.046 * Math.sin(e * Math.PI / 2) + 0.016 * e;
+    const drop = 0.300;
+    const y = yTopHere - 0.052 * (1 - Math.cos(e * Math.PI / 2)) - drop * Math.pow(e, 1.06)
+            - 0.008 * Math.abs(Math.sin(v * 10.5 + 0.6)) * Math.pow(e, 1.2)
+            + 0.004 * Math.sin(v * 16.0 + 0.3) * e * e;
+    const x = xc + dx * (1 - 0.045 * e);
     return [x, y, z];
   };
   g.add(bedCloth(46, 22, throwFn, throwMat, W + 0.35, hw * 2));
-  // 盖毯靠枕侧随意堆起的一道软卷边（沿斜向铺盖方向）
+  // 盖毯靠枕侧整齐卷起一道软边（横向，与盖毯同向）
   {
     const bun = new THREE.Group();
-    bun.position.set((xc0 + xc1) / 2 - hw + 0.045, throwTop + 0.020, W / 2 - 0.012);
-    bun.rotation.y = Math.atan2(xc1 - xc0, W - 0.04);
-    const bm = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, W - 0.24, 4, 10), throwMat);
-    bm.rotation.x = Math.PI / 2; bm.scale.set(1, 1, 0.66);
+    bun.position.set(xc - hw + 0.050, throwTop + 0.018, W / 2);
+    const bm = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, W - 0.26, 4, 10), throwMat);
+    bm.rotation.x = Math.PI / 2; bm.scale.set(1, 1, 0.64);
     bm.castShadow = true; bm.receiveShadow = true; bun.add(bm); g.add(bun);
   }
-  // 实体流苏：沿床侧垂落底边（混色粗纱，略带自然倾角）
+  // 实体流苏：沿床侧垂落底边（混色粗纱，略垂顺）
   {
     const strandGeo = new THREE.CylinderGeometry(0.0019, 0.0012, 1, 4);
     const fringeMats = [M(0xcdbb9f, { r: 0.96 }), M(0x947b60, { r: 0.96 }), M(0x4f4034, { r: 0.96 })];
@@ -2502,10 +2500,10 @@ function bed(x0, y0, x1, y1, withThrow = true) {
     for (let j = 0; j < 74; j++) {
       const v = (j + 0.5) / 74;
       const p = throwFn(1.0, v);
-      const len = 0.060 + bedJit(j * 13.7 + 2) * 0.030;
-      const lean = (bedJit(j * 7.3) - 0.5) * 0.24;
+      const len = 0.060 + bedJit(j * 13.7 + 2) * 0.024;
+      const lean = (bedJit(j * 7.3) - 0.5) * 0.12;
       const mat = fringeMats[(j % 5 === 0) ? 2 : (j % 2 === 0 ? 0 : 1)];
-      addStrand(p[0], p[1] + 0.006, p[2] + 0.004, lean * 0.5, -1, 0.06 + lean, len, mat);
+      addStrand(p[0], p[1] + 0.006, p[2] + 0.004, lean * 0.35, -1, 0.04 + lean * 0.5, len, mat);
     }
   }
   }
