@@ -6640,24 +6640,29 @@ function buildResident() {
     const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; return o;
   };
 
-  // —— 发丝纹理：灰棕底色 + 竖向深浅发丝
+  // —— 发丝纹理：蓝黑底色 + 竖向冷调深浅发丝（黑长直）
   const hairTex = makeSimTex(256, 128, (g, w, h) => {
-    g.fillStyle = '#665a4f'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 150; i++) {
+    g.fillStyle = '#0b0b10'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 170; i++) {
       const x = (i * 47 % w) + Math.sin(i * 1.7) * 4;
-      g.strokeStyle = i % 3 === 0 ? 'rgba(186,166,142,0.34)' : (i % 3 === 1 ? 'rgba(38,30,24,0.40)' : 'rgba(96,82,68,0.32)');
-      g.lineWidth = 0.8 + (i % 4) * 0.5;
+      g.strokeStyle = i % 4 === 0 ? 'rgba(70,66,86,0.50)' : (i % 4 === 1 ? 'rgba(2,2,4,0.70)' : (i % 4 === 2 ? 'rgba(38,36,52,0.42)' : 'rgba(16,15,24,0.60)'));
+      g.lineWidth = 0.7 + (i % 4) * 0.5;
       g.beginPath(); g.moveTo(x, -4);
       g.bezierCurveTo(x + 4, h * 0.35, x - 4, h * 0.7, x + (i % 2 ? 3 : -3), h + 4);
       g.stroke();
     }
   });
   hairTex.wrapS = hairTex.wrapT = THREE.RepeatWrapping;
-  const M_hair = mat(0x665a4f, { r: 0.56, ei: 0.24, eiCol: 0x5e5247, double: true, map: hairTex });   // 灰棕 bob
-  const M_shoe = mat(0xee9cb0, { r: 0.42, m: 0.02, ei: 0.22, eiCol: 0x93586a, double: true });       // 粉色尖头细高跟
-  const M_sole = mat(0xd48493, { r: 0.50, ei: 0.16 });
-  const M_lid  = mat(0xe9b59b, { r: 0.62, ei: 0.24 });                                  // 闭眼眼皮
-  const M_lash = mat(0x4b3329, { r: 0.60, ei: 0.04 });                                  // 闭眼睫毛线
+  const M_hair = mat(0x13131a, { r: 0.36, m: 0.06, ei: 0.30, eiCol: 0x2a2a36, double: true, map: hairTex });   // 蓝黑长直发
+  M_hair.clearcoat = 0.35; M_hair.clearcoatRoughness = 0.26; M_hair.sheen = 0.2; M_hair.sheenColor = new THREE.Color(0x39405a);
+  const M_hairPlain = mat(0x101016, { r: 0.32, m: 0.05, ei: 0.32, eiCol: 0x272733, double: true });          // 发束/刘海
+  M_hairPlain.clearcoat = 0.35; M_hairPlain.clearcoatRoughness = 0.26; M_hairPlain.sheen = 0.2; M_hairPlain.sheenColor = new THREE.Color(0x39405a);
+  const M_hairHi = mat(0x34344a, { r: 0.28, m: 0.15, ei: 0.40, eiCol: 0x34344a, double: true });            // 冷调高光发丝
+  const M_shoe = mat(0x121217, { r: 0.30, m: 0.06, ei: 0.18, eiCol: 0x2a2a32, double: true });             // 黑色漆面尖头细高跟
+  const M_sole = mat(0x0c0c10, { r: 0.48, ei: 0.12 });
+  const M_lid  = mat(0xf1ded8, { r: 0.58, ei: 0.28, eiCol: 0x8e8280 });                                 // 闭眼眼皮（冷白皮）
+  const M_lash = mat(0x171216, { r: 0.60, ei: 0.06 });
+  const M_skinDecal = mat(0xffffff, { r: 0.58, ei: 0.28, eiCol: 0xffffff });
 
   /* ================= 道具 ================= */
   const M_bowl = mat(0xf6f1e7, { r: 0.5, ei: 0.30 }); M_bowl.side = THREE.DoubleSide;
@@ -6745,7 +6750,9 @@ function buildResident() {
     // 前臂旋前/旋后（绕前臂骨长轴），用于扶椅背等需要掌心朝下的姿态
     if (p.twistL) B.LeftForeArm.quaternion.multiply(_qA.setFromAxisAngle(_AY, p.twistL));
     if (p.twistR) B.RightForeArm.quaternion.multiply(_qA.setFromAxisAngle(_AY, p.twistR));
-    if (rig.lids) rig.lids.visible = (p.eye !== undefined && p.eye < 0.6);
+    const closedEyes = (p.eye !== undefined && p.eye < 0.6);
+    if (rig.lids) rig.lids.visible = closedEyes;
+    if (rig.eyes) rig.eyes.visible = !closedEyes;
     if (rig.headBone) rig.headBone.getWorldPosition(rig.headWorld);
   }
   rig.applyPose = applyCCPose;
@@ -6827,51 +6834,748 @@ function buildResident() {
     }
     rig.headBone = rig.bones.Head || null;
 
-    // —— 头部：灰棕短 bob（顶盖 + 后/侧包围 + 齐刘海）+ 闭眼眼皮
-    const headAtt = attachOf('Head');
-    if (headAtt) {
-      const hg = new THREE.Group(); hg.name = 'ccHair'; headAtt.add(hg); rig.hair = hg;
-      {
-        // 单层椭球剪裁的 bob：圆顶 + 两侧垂到下颌的侧发 + 整片齐刘海，前方按圆角拱形掏空露脸
-        const C = new THREE.Vector3(0.0, 0.114, 0.012);
-        const RAD = new THREE.Vector3(0.107, 0.148, 0.126);
-        const g0 = new THREE.SphereGeometry(1, 184, 120);
-        const p0 = g0.attributes.position, uv0 = g0.attributes.uv, nrm0 = g0.attributes.normal, idx0 = g0.index.array;
-        const posArr = [], uvArr = [], nrmArr = [];
-        const WX = 0.65, WY0 = -0.30, WYH = 0.63, WP = 3.4;   // 露脸窗口：超椭圆（圆角拱形）参数；WY0+WYH=齐刘海下缘
-        for (let t = 0; t < idx0.length; t += 3) {
-          const i0 = idx0[t], i1 = idx0[t + 1], i2 = idx0[t + 2];
-          const cx = (p0.getX(i0) + p0.getX(i1) + p0.getX(i2)) / 3;
-          const cy = (p0.getY(i0) + p0.getY(i1) + p0.getY(i2)) / 3;
-          const cz = (p0.getZ(i0) + p0.getZ(i1) + p0.getZ(i2)) / 3;
-          if (cz > 0.03 && cy < WY0 + WYH) {
-            const u = Math.abs(cx) / WX, v = Math.abs((cy - WY0) / WYH);
-            if (Math.pow(u, WP) + Math.pow(v, WP) < 1) continue;     // 露脸窗口
-          }
-          if (cy < -0.84) continue;                                   // 底部敞开
-          for (const ii of [i0, i1, i2]) {
-            posArr.push(p0.getX(ii) * RAD.x + C.x, p0.getY(ii) * RAD.y + C.y, p0.getZ(ii) * RAD.z + C.z);
-            uvArr.push(uv0.getX(ii), uv0.getY(ii));
-            nrmArr.push(nrm0.getX(ii) / RAD.x, nrm0.getY(ii) / RAD.y, nrm0.getZ(ii) / RAD.z);
-          }
+    // ================= 人物深度还原：身材塑形 / 冷白肤色 / 黑长直发 / 大眼妆容 / 黑高领短上衣+黑长手套 / 低腰水洗牛仔裤+气眼腰带+银链 =================
+    const baseMesh = rig.glbMeshes.find(o => o.isSkinnedMesh && o.geometry) || rig.glbMeshes[0];
+    const SX = (a, b, x) => { let t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+    const CL = (v, a, b) => v < a ? a : v > b ? b : v;
+    // 由基础网格真实皮肉深度拟合出的脸部前表面（原始绑定坐标）：眼区 z≈0.104、唇区 z≈0.112、鼻尖 z≈0.124
+    function faceSurfaceZ(x, y) {
+      const ax = Math.abs(x);
+      const lf = SX(1.545, 1.485, y);                 // 0=眼区，1=嘴区
+      const rx = 0.075 - 0.033 * lf + 0.005 * SX(1.47, 1.44, y);
+      const rz = 0.065 - 0.017 * lf;
+      const t = Math.min(0.970, ax / Math.max(0.012, rx));
+      let z = 0.111 - 0.006 * SX(1.51, 1.475, y) - rz * (1 - Math.sqrt(1 - t * t));
+      z += 0.0145 * Math.exp(-(x * x) / (0.0115 * 0.0115)) * Math.exp(-Math.pow((y - 1.500) / 0.013, 2));
+      z += 0.0018 * Math.exp(-(x * x) / (0.020 * 0.020)) * Math.exp(-Math.pow((y - 1.552) / 0.045, 2));
+      z += 0.0040 * Math.exp(-(x * x) / (0.018 * 0.018)) * Math.exp(-Math.pow((y - 1.486) / 0.010, 2));
+      z -= 0.0060 * SX(1.478, 1.452, y) * Math.exp(-(x * x) / (0.04 * 0.04));
+      z -= 0.0080 * SX(1.585, 1.660, y);
+      return z;
+    }
+    const _vRoot = new THREE.Vector3();
+    function boneRest(name) { const b = rig.bones[name]; if (!b) return new THREE.Vector3(); root.updateWorldMatrix(true, true); b.getWorldPosition(_vRoot); return root.worldToLocal(_vRoot.clone()); }
+    const headRest = boneRest('Head'), hipsRest = boneRest('Hips'), spineRest = boneRest('Spine');
+    let headSkinDelta = new THREE.Vector3(0, 0, 0);
+    if (baseMesh && baseMesh.geometry && baseMesh.geometry.attributes.position) {
+      const baseGeo = baseMesh.geometry, posAttr = baseGeo.attributes.position, nV = posAttr.count, pa = posAttr.array;
+      // [诊断] 对比原始(绑定)顶点与蒙皮后的实际位置，确认附件坐标基准
+      try {
+        baseMesh.updateMatrixWorld(true); const sk0 = baseMesh.skeleton; if (sk0) { sk0.update(); const sj0 = baseGeo.attributes.skinIndex, sw0 = baseGeo.attributes.skinWeight || baseGeo.attributes.skinWeights;
+          let vi = 0, bd = 1e9; for (let i = 0; i < nV; i++) { const py = pa[i * 3 + 1]; if (py < 1.50 || py > 1.60) continue; const dd = pa[i * 3] * pa[i * 3] + Math.pow(py - 1.555, 2) + Math.pow(pa[i * 3 + 2] - 0.108, 2); if (dd < bd) { bd = dd; vi = i; } }
+          const raw = new THREE.Vector3().fromBufferAttribute(posAttr, vi), sv = raw.clone().applyMatrix4(baseMesh.bindMatrix), acc = new THREE.Vector3(), bm0 = new THREE.Matrix4();
+          for (let k = 0; k < 4; k++) { const j = Math.round([sj0.getX, sj0.getY, sj0.getZ, sj0.getW][k].call(sj0, vi)), w = [sw0.getX, sw0.getY, sw0.getZ, sw0.getW][k].call(sw0, vi); if (w <= 0) continue; bm0.fromArray(sk0.boneMatrices, j * 16); acc.addScaledVector(sv.clone().applyMatrix4(bm0), w); }
+          acc.applyMatrix4(baseMesh.bindMatrixInverse).applyMatrix4(baseMesh.matrixWorld); root.worldToLocal(acc);
+          headSkinDelta.set(acc.x - raw.x, acc.y - raw.y, acc.z - raw.z); // 绑定姿→蒙皮静止姿的真实位移（头部附件需叠加）
+          rig.dbgSkin = { raw: raw.toArray().map(v => +v.toFixed(4)), local: acc.toArray().map(v => +v.toFixed(4)), mq: baseMesh.quaternion.toArray().map(v => +v.toFixed(3)), mp: baseMesh.position.toArray().map(v => +v.toFixed(3)), ms: baseMesh.scale.toArray().map(v => +v.toFixed(3)), parent: baseMesh.parent && baseMesh.parent.name, parentS: baseMesh.parent && baseMesh.parent.scale.toArray().map(v => +v.toFixed(3)) };
+        } } catch (e) { rig.dbgSkin = 'ERR ' + e; }
+      const skelBones = baseMesh.skeleton ? baseMesh.skeleton.bones : [];
+      const jcat = skelBones.map((b) => {
+        const n = b.name || '';
+        if (/Hand/i.test(n)) return 'hand';
+        if (/ForeArm|Arm|Shoulder/i.test(n)) return 'arm';
+        if (/UpLeg|Toe|Foot|Leg/i.test(n)) return /Foot|Toe/i.test(n) ? 'foot' : 'leg';
+        if (/Hips/i.test(n)) return 'hips';
+        if (/neck/i.test(n)) return 'neck';
+        if (/head/i.test(n)) return 'head';
+        return 'torso';
+      });
+      const CW = { arm: new Float32Array(nV), hand: new Float32Array(nV), leg: new Float32Array(nV), foot: new Float32Array(nV), hips: new Float32Array(nV), torso: new Float32Array(nV), neck: new Float32Array(nV), head: new Float32Array(nV) };
+      const siA = baseGeo.attributes.skinIndex, swA = baseGeo.attributes.skinWeight || baseGeo.attributes.skinWeights;
+      const sIx = [siA.getX, siA.getY, siA.getZ, siA.getW], sWx = [swA.getX, swA.getY, swA.getZ, swA.getW];
+      for (let i = 0; i < nV; i++) {
+        let tw = 0;
+        for (let k = 0; k < 4; k++) {
+          const j = Math.round(sIx[k].call(siA, i)), w = sWx[k].call(swA, i);
+          if (w <= 0) continue; tw += w;
+          const c = jcat[j] || 'torso'; CW[c][i] += w;
         }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
-        geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrmArr, 3));
-        geo.normalizeNormals();
-        const hairShell = new THREE.Mesh(geo, M_hair); hairShell.castShadow = true; hg.add(hairShell);
+        if (tw > 1e-5 && Math.abs(tw - 1) > 0.01) { for (const k in CW) CW[k][i] /= tw; }
+      }
+      // —— 1) 沙漏身材 + 小 V 脸塑形（直接改基础网格，蒙皮/骨骼不变）
+      for (let i = 0; i < nV; i++) {
+        let x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2];
+        const armW = CW.arm[i] + CW.hand[i], legW = CW.leg[i] + CW.foot[i], headW = CW.head[i];
+        const aKeep = CL(1 - armW * 1.25, 0, 1);
+        const zc = -0.005;
+        if (y > 0.80 && y < 1.44 && aKeep > 0) {
+          // 肩线略收
+          const sh = (1 - SX(0.020, 0.075, Math.abs(y - 1.315))) * aKeep;
+          x *= 1 - 0.045 * sh;
+          // 腰：大幅收紧（沙漏）
+          const ww = SX(0.985, 1.055, y) * (1 - SX(1.095, 1.175, y)) * aKeep;
+          x *= 1 - 0.205 * ww;
+          z = zc + (z - zc) * (1 - 0.115 * ww);
+          // 胸：前侧双峰自然立体隆起（贴合原有胸型，避免整块前凸）
+          const wb = SX(1.10, 1.18, y) * (1 - SX(1.255, 1.34, y)) * aKeep;
+          if (z > zc && wb > 0) {
+            const frontMask = SX(0.0, 0.065, z - zc);
+            const gx = Math.abs(x) - 0.055;
+            const bump = Math.exp(-(gx * gx) / (0.056 * 0.056)) * Math.exp(-Math.pow((y - 1.218) / 0.058, 2));
+            z += (0.043 * bump + 0.016 * wb) * frontMask;
+          }
+          // 胯/臀：加宽、后翘
+          const wh = SX(0.825, 0.895, y) * (1 - SX(0.950, 1.008, y)) * aKeep;
+          x *= 1 + 0.105 * wh;
+          if (z < zc) z = zc + (z - zc) * (1 + 0.17 * wh);
+          else z = zc + (z - zc) * (1 + 0.025 * wh);
+        }
+        // 腿部略细（保留大腿根曲线）
+        const lg = legW * (1 - 0.68 * SX(0.775, 0.865, y));
+        if (lg > 0.03 && y < 0.865) {
+          const tl = CL((0.855 - y) / 0.36, 0, 1), sg = x >= 0 ? 1 : -1;
+          const cx = sg * (0.080 + 0.036 * tl), sl = 0.935;
+          x = cx + (x - cx) * (1 - (1 - sl) * lg);
+          z = -0.02 + (z + 0.02) * (1 - (1 - sl) * lg);
+        }
+        // 脸型：下颌收窄成小 V 脸，颧骨轻微内收
+        if (headW > 0.05) {
+          const jaw = 1 - SX(1.462, 1.525, y);
+          const cheek = SX(1.50, 1.54, y) * (1 - SX(1.57, 1.60, y));
+          x *= 1 - (0.12 * jaw + 0.05 * cheek) * headW;
+        }
+        pa[i * 3] = x; pa[i * 3 + 1] = y; pa[i * 3 + 2] = z;
+      }
+      posAttr.needsUpdate = true;
+      baseGeo.computeVertexNormals(); baseGeo.attributes.normal.needsUpdate = true;
+      // 旧眼睑浮雕的明暗抹平：眼周顶点法线渐变成解析脸部曲面法线（不动顶点，避免凹陷/折痕）
+      {
+        const nAttr = baseGeo.attributes.normal;
+        for (let i = 0; i < nV; i++) {
+          if (CW.head[i] < 0.05) continue;
+          const x = pa[i * 3], y = pa[i * 3 + 1];
+          if (y < 1.495 || y > 1.582) continue;
+          const ax = Math.abs(x); if (ax < 0.004 || ax > 0.078) continue;
+          const hx = Math.exp(-Math.pow((ax - 0.034) / 0.024, 2));
+          const vm = SX(1.498, 1.518, y) * (1 - SX(1.552, 1.580, y));
+          const m = hx * vm * SX(0.004, 0.014, ax) * (1 - SX(0.064, 0.078, ax)) * Math.min(1, CW.head[i] * 1.3);
+          if (m < 0.02) continue;
+          const e = 0.0025;
+          const dzdx = (faceSurfaceZ(x + e, y) - faceSurfaceZ(x - e, y)) / (2 * e);
+          const dzdy = (faceSurfaceZ(x, y + e) - faceSurfaceZ(x, y - e)) / (2 * e);
+          let nx = -dzdx, ny = -dzdy, nz = 1; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+          let ox = nAttr.getX(i), oy = nAttr.getY(i), oz = nAttr.getZ(i);
+          ox = ox * (1 - m) + nx * m; oy = oy * (1 - m) + ny * m; oz = oz * (1 - m) + nz * m;
+          const ol = Math.hypot(ox, oy, oz) || 1; nAttr.setXYZ(i, ox / ol, oy / ol, oz / ol);
+        }
+        nAttr.needsUpdate = true;
+      }
+      baseGeo.computeBoundingBox(); baseGeo.computeBoundingSphere();
+
+      // —— 表面采样列表（用于贴花/项链/发束贴合身体）
+      const headList = [], torsoList = [], bodyList = [];
+      for (let i = 0; i < nV; i++) {
+        const x = pa[i * 3], y = pa[i * 3 + 1];
+        if (CW.head[i] > 0.40 && y > 1.43) headList.push(i);
+        if (CW.head[i] < 0.55 && (CW.arm[i] + CW.hand[i]) < 0.35 && y > 0.80 && y < 1.60) { torsoList.push(i); bodyList.push(i); }
+      }
+      function maxZ(list, x, y, rx, ry) {
+        let m = -9;
+        for (let k = 0; k < list.length; k++) { const i = list[k], px = pa[i * 3], py = pa[i * 3 + 1]; if (Math.abs(px - x) <= rx && Math.abs(py - y) <= ry) { const pz = pa[i * 3 + 2]; if (pz > m) m = pz; } }
+        return m > -8 ? m : null;
+      }
+      function minZ(list, x, y, rx, ry) {
+        let m = 9;
+        for (let k = 0; k < list.length; k++) { const i = list[k], px = pa[i * 3], py = pa[i * 3 + 1]; if (Math.abs(px - x) <= rx && Math.abs(py - y) <= ry) { const pz = pa[i * 3 + 2]; if (pz < m) m = pz; } }
+        return m < 8 ? m : null;
+      }
+      function faceFrontZ(x, y) {
+        let z = maxZ(headList, x, y, 0.010, 0.009);
+        if (z === null) z = maxZ(headList, x, y, 0.020, 0.016);
+        return z === null ? 0.105 : z;
+      }
+      function torsoFrontZ(x, y) { const z = maxZ(torsoList, x, y, 0.016, 0.010); return z === null ? maxZ(torsoList, x, y, 0.03, 0.018) : z; }
+      function bodyFrontZ(x, y) {
+        let z = torsoFrontZ(x, y);
+        const fz = (y > 1.43) ? maxZ(headList, x, y, 0.03, 0.02) : null;
+        if (fz !== null && (z === null || fz > z)) z = fz;
+        return z === null ? 0.06 : z;
+      }
+      function bodyBackZ(x, y) {
+        let z = minZ(torsoList, x, y, 0.022, 0.014);
+        const hz = (y > 1.42) ? minZ(headList, x, y, 0.03, 0.022) : null;
+        if (hz !== null && (z === null || hz < z)) z = hz;
+        return z === null ? -0.085 : z;
       }
 
-      rig.lids = new THREE.Group(); rig.lids.visible = false; headAtt.add(rig.lids);
-      for (const sx of [-1, 1]) {
-        rig.lids.add(mesh(new THREE.SphereGeometry(0.0185, 18, 12), M_lid, sx * 0.0335, 0.130, 0.1215, 1.02, 0.52, 0.42));
-        const lash = mesh(new THREE.CapsuleGeometry(0.0017, 0.021, 4, 6), M_lash, sx * 0.034, 0.1235, 0.1325, 1, 1, 0.5);
-        lash.rotation.z = Math.PI / 2 - sx * 0.10; rig.lids.add(lash);
+      // —— 2) 重绘 2048² 底色贴图：冷白瓷肌、黑发、旧内衣/短裤统一改色
+      try {
+        const oldMap = baseMesh.material && baseMesh.material.map;
+        const img = oldMap && oldMap.image;
+        if (img && img.width && img.height) {
+          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+          const g2 = cv.getContext('2d', { willReadFrequently: true }); g2.drawImage(img, 0, 0, cv.width, cv.height);
+          const id = g2.getImageData(0, 0, cv.width, cv.height), d = id.data;
+          for (let k = 0; k < d.length; k += 4) {
+            const r = d[k], gg = d[k + 1], b = d[k + 2];
+            const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx - mn, l = 0.299 * r + 0.587 * gg + 0.114 * b;
+            let R, G, B;
+            const blueCloth = b > r + 3 && b > gg - 4 && b > 25;
+            // 底模整体归一为冷白瓷肌：明暗对比压到几乎为零，彻底抹掉原贴图的旧眼白/瞳孔/眼线/灰内衣/旧裤边
+            const nl = CL(236 + (l - 170) * 0.08, 232, 239);
+            if (blueCloth) { R = nl + 16; G = nl + 1; B = nl - 4; }
+            else { R = nl + 18; G = nl + 1; B = nl - 3; }
+            d[k] = CL(R, 0, 255); d[k + 1] = CL(G, 0, 255); d[k + 2] = CL(B, 0, 255); d[k + 3] = 255;
+          }
+          g2.putImageData(id, 0, 0);
+          const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.flipY = oldMap.flipY; tx.wrapS = oldMap.wrapS; tx.wrapT = oldMap.wrapT; tx.anisotropy = 4; tx.needsUpdate = true;
+          const bm = baseMesh.material; bm.map = tx; bm.emissiveMap = tx; bm.normalMap = null; bm.emissive = new THREE.Color(0x939095); bm.emissiveIntensity = 0.20; bm.roughness = 0.52; bm.color.set(0xffffff); bm.needsUpdate = true;
+        }
+      } catch (e) { console.warn('[CC] repaint skin failed', e); }
+
+      // —— 3) 服装/发型/配饰共用材质
+      const M_top = new THREE.MeshStandardMaterial({ color: 0x0e0e12, roughness: 0.76, metalness: 0.02, emissive: new THREE.Color(0x0f0f15), emissiveIntensity: 0.65, side: THREE.DoubleSide });
+      const M_topEdge = new THREE.MeshStandardMaterial({ color: 0x0a0a0e, roughness: 0.68, metalness: 0.02, emissive: new THREE.Color(0x0c0c11), emissiveIntensity: 0.55, side: THREE.DoubleSide });
+      const M_denim = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.84, metalness: 0.0, emissive: new THREE.Color(0x1c2941), emissiveIntensity: 0.20, side: THREE.DoubleSide });
+      const M_metal = new THREE.MeshStandardMaterial({ color: 0xd8d8e2, roughness: 0.24, metalness: 0.62, emissive: new THREE.Color(0x74747f), emissiveIntensity: 0.55 });
+      const M_leather = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.50, metalness: 0.05, emissive: new THREE.Color(0x0b0b10), emissiveIntensity: 0.45, side: THREE.DoubleSide });
+
+      // —— 4) 服装覆盖层：筛选蒙皮三角面 + 平面裁切（干净利落的衣摆/领口/裤腰/裤脚）+ 沿法线外扩 + 保留蒙皮权重
+      // 按位置合并重合顶点的法线（UV 缝处顶点是分裂的，各用各的法线外扩会裂出白缝）
+      const smoothNMap = new Map();
+      {
+        const pA0 = baseGeo.attributes.position.array, nA0 = baseGeo.attributes.normal.array;
+        for (let i = 0; i < nV; i++) {
+          const px = pA0[i * 3], py = pA0[i * 3 + 1], pz = pA0[i * 3 + 2];
+          let nx = nA0[i * 3], ny = nA0[i * 3 + 1], nz = nA0[i * 3 + 2];
+          // 仅胯/后腰（腰线附近）：若法线朝身体中轴内指（原模型双面材质法线有翻转），按径向校正为朝外；双腿内侧法线本来就朝内，不能翻
+          if (Math.abs(px) < 0.18 && py > 0.922 && py < 1.045) { const dzc = pz + 0.015; if (px * nx + dzc * nz < 0 && nx * nx + nz * nz > 0.04) { nx = -nx; nz = -nz; } }
+          const k = Math.round(px * 2000) + ',' + Math.round(py * 2000) + ',' + Math.round(pz * 2000);
+          let e = smoothNMap.get(k); if (!e) { e = [0, 0, 0]; smoothNMap.set(k, e); }
+          e[0] += nx; e[1] += ny; e[2] += nz;
+        }
+        for (const e of smoothNMap.values()) { const l = Math.hypot(e[0], e[1], e[2]) || 1; e[0] /= l; e[1] /= l; e[2] /= l; }
+      }
+      const smoothN = (x, y, z) => smoothNMap.get(Math.round(x * 2000) + ',' + Math.round(y * 2000) + ',' + Math.round(z * 2000)) || [0, 0, 1];
+      function buildClippedLayer(name, triSel, planes, off, material, colorFn, renderOrder) {
+        const idx0 = baseGeo.index.array;
+        const pA = baseGeo.attributes.position.array, nA = baseGeo.attributes.normal.array;
+        const siObj = baseGeo.attributes.skinIndex, swObj = baseGeo.attributes.skinWeight || baseGeo.attributes.skinWeights;
+        const siF = [siObj.getX, siObj.getY, siObj.getZ, siObj.getW], swF = [swObj.getX, swObj.getY, swObj.getZ, swObj.getW];
+        const op = [], on = [], osi = [], osw = [], oc = [], hasCol = !!colorFn;
+        const mk = (i) => ({ p: [pA[i * 3], pA[i * 3 + 1], pA[i * 3 + 2]], n: smoothN(pA[i * 3], pA[i * 3 + 1], pA[i * 3 + 2]), si: [Math.round(siF[0].call(siObj, i)), Math.round(siF[1].call(siObj, i)), Math.round(siF[2].call(siObj, i)), Math.round(siF[3].call(siObj, i))], sw: [swF[0].call(swObj, i), swF[1].call(swObj, i), swF[2].call(swObj, i), swF[3].call(swObj, i)] });
+        const lerpV = (a, b, t) => {
+          const p = [a.p[0] + (b.p[0] - a.p[0]) * t, a.p[1] + (b.p[1] - a.p[1]) * t, a.p[2] + (b.p[2] - a.p[2]) * t];
+          let nx = a.n[0] + (b.n[0] - a.n[0]) * t, ny = a.n[1] + (b.n[1] - a.n[1]) * t, nz = a.n[2] + (b.n[2] - a.n[2]) * t;
+          const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+          const wm = new Map();
+          for (let k = 0; k < 4; k++) { wm.set(a.si[k], (wm.get(a.si[k]) || 0) + a.sw[k] * (1 - t)); wm.set(b.si[k], (wm.get(b.si[k]) || 0) + b.sw[k] * t); }
+          const arr = Array.from(wm.entries()).filter(e => e[1] > 1e-4).sort((u, v) => v[1] - u[1]).slice(0, 4);
+          let sum = 0; for (const e of arr) sum += e[1]; if (sum <= 0) sum = 1;
+          const si = [0, 0, 0, 0], sw = [0, 0, 0, 0];
+          for (let k = 0; k < arr.length; k++) { si[k] = arr[k][0]; sw[k] = arr[k][1] / sum; }
+          return { p, n: [nx, ny, nz], si, sw };
+        };
+        const inside = (v, pl) => pl.more ? v.p[pl.a] >= pl.val - 1e-7 : v.p[pl.a] <= pl.val + 1e-7;
+        const clipPoly = (poly, pl) => {
+          const out = [];
+          for (let i = 0; i < poly.length; i++) {
+            const A = poly[i], B = poly[(i + 1) % poly.length], ia = inside(A, pl), ib = inside(B, pl);
+            if (ia) out.push(A);
+            if (ia !== ib) { const t = (pl.val - A.p[pl.a]) / (B.p[pl.a] - A.p[pl.a]); out.push(lerpV(A, B, CL(t, 0, 1))); }
+          }
+          return out;
+        };
+        const emit = (v) => {
+          let nx = v.n[0], ny = v.n[1], nz = v.n[2]; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+          const x = v.p[0] + nx * off, y = v.p[1] + ny * off, z = v.p[2] + nz * off;
+          op.push(x, y, z); on.push(nx, ny, nz); osi.push(v.si[0], v.si[1], v.si[2], v.si[3]); osw.push(v.sw[0], v.sw[1], v.sw[2], v.sw[3]);
+          if (hasCol) { const c = colorFn(x, y, z); oc.push(c[0], c[1], c[2]); }
+        };
+        for (let t = 0; t < idx0.length; t += 3) {
+          const i0 = idx0[t], i1 = idx0[t + 1], i2 = idx0[t + 2];
+          if (!triSel(i0, i1, i2)) continue;
+          let poly = [mk(i0), mk(i1), mk(i2)];
+          for (const pl of planes) { poly = clipPoly(poly, pl); if (poly.length < 3) break; }
+          if (poly.length < 3) continue;
+          for (let k = 1; k < poly.length - 1; k++) { emit(poly[0]); emit(poly[k]); emit(poly[k + 1]); }
+        }
+        if (!op.length) return null;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(op, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(on, 3));
+        g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(osi), 4));
+        g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(osw, 4));
+        if (hasCol) g.setAttribute('color', new THREE.Float32BufferAttribute(oc, 3));
+        g.computeBoundingBox(); g.computeBoundingSphere();
+        const sm = new THREE.SkinnedMesh(g, material); sm.name = name; sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false; sm.renderOrder = renderOrder || 1;
+        baseMesh.parent.add(sm);
+        sm.position.copy(baseMesh.position); sm.quaternion.copy(baseMesh.quaternion); sm.scale.copy(baseMesh.scale);
+        sm.bindMode = baseMesh.bindMode || 'attached';
+        sm.bind(baseMesh.skeleton, baseMesh.bindMatrix.clone());
+        sm.bindMatrix.copy(baseMesh.bindMatrix); sm.bindMatrixInverse.copy(baseMesh.bindMatrixInverse);
+        return sm;
+      }
+      // 4a 黑色紧身高领短上衣 + 长袖 + 长手套（衣身/高领与手臂分两层重叠，避免肩腋接缝漏洞）
+      const armWOf = (i) => CW.arm[i] + CW.hand[i], headWOf = (i) => CW.head[i];
+      const topBodySel = (a, b, c) => {
+        const aw = (armWOf(a) + armWOf(b) + armWOf(c)) / 3;
+        if (aw > 0.64) return false;
+        const ax = (pa[a * 3] + pa[b * 3] + pa[c * 3]) / 3, ay = (pa[a * 3 + 1] + pa[b * 3 + 1] + pa[c * 3 + 1]) / 3, az = (pa[a * 3 + 2] + pa[b * 3 + 2] + pa[c * 3 + 2]) / 3;
+        if (ay < 0.92) return false;
+        if (ay < 1.436) return true;                 // 胸腹/上胸/锁骨/肩全包（不受头骨权重误伤）
+        // 颈部高领：只取颈部圆柱内（z 靠前/靠背皆可），排除下巴前脸
+        return ay < 1.468 && az < 0.046 && Math.abs(ax) < 0.086;
+      };
+      buildClippedLayer('ccTopBody', topBodySel, [{ a: 1, more: true, val: 1.080 }, { a: 1, more: false, val: 1.468 }], 0.0042, M_top, null, 1);
+      const topArmSel = (a, b, c) => ((armWOf(a) + armWOf(b) + armWOf(c)) / 3 > 0.24) && ((headWOf(a) + headWOf(b) + headWOf(c)) / 3 < 0.35);
+      buildClippedLayer('ccTopArms', topArmSel, [], 0.0042, M_top, null, 1);
+      // 4b 低腰水洗蓝牛仔裤（腰口 y≈0.960，裤脚到脚踝上方；带水洗褪色/猫须/中缝暗线）
+      const denimColor = (x, y, z) => {
+        const front = SX(-0.045, 0.075, z), ax = Math.abs(x);
+        const thigh = Math.exp(-Math.pow((ax - 0.105) / 0.085, 2)) * SX(0.36, 0.46, y) * (1 - SX(0.78, 0.865, y));
+        const knee = Math.exp(-Math.pow((y - 0.50) / 0.055, 2));
+        const wash = 0.5 + 0.5 * Math.sin(y * 82 + Math.sin(x * 32 + z * 20) * 1.5);
+        const noise = 0.5 + 0.5 * Math.sin(x * 190 + y * 47 + z * 120) * Math.sin(y * 31 - x * 65);
+        let L = 0.255 + 0.135 * front + 0.145 * thigh + 0.065 * noise + 0.045 * wash + 0.055 * knee;
+        L *= 0.84 + 0.21 * SX(0.15, 0.27, y);
+        L *= 1 - 0.24 * Math.exp(-Math.pow(x / 0.026, 2));
+        L *= 0.88 + 0.12 * SX(0.960, 0.920, y);
+        L = CL(L, 0.12, 0.82);
+        return [0.105 + 0.325 * L, 0.175 + 0.385 * L, 0.305 + 0.50 * L];
+      };
+      const lowerSel = (a, b, c) => ((CW.arm[a] + CW.hand[a] + CW.arm[b] + CW.hand[b] + CW.arm[c] + CW.hand[c]) / 3 < 0.32) && ((CW.head[a] + CW.head[b] + CW.head[c]) / 3 < 0.2);
+      buildClippedLayer('ccJeans', lowerSel, [{ a: 1, more: false, val: 0.985 }, { a: 1, more: true, val: 0.142 }], 0.0044, M_denim, denimColor, 1);
+      // 4c 裤腰加厚腰头（在腰带下沿露一圈深色牛仔边）
+      const waistColor = (x, y, z) => { const L = 0.42 + 0.07 * Math.sin(x * 120 + y * 60) + 0.04 * SX(-0.05, 0.07, z); return [0.085 + 0.27 * L, 0.14 + 0.32 * L, 0.25 + 0.42 * L]; };
+      buildClippedLayer('ccJeansWaist', lowerSel, [{ a: 1, more: false, val: 0.985 }, { a: 1, more: true, val: 0.948 }], 0.0078, M_topEdge, waistColor, 2);
+
+      // —— 5) 腰带（黑皮 + 大银扣 + 银色气眼 + 挂环）挂 Hips 骨
+      const hipsAtt = attachOf('Hips');
+      if (hipsAtt) {
+        let bx0 = 9, bx1 = -9, bz0 = 9, bz1 = -9;
+        for (let i = 0; i < nV; i++) {
+          const y = pa[i * 3 + 1]; if (y < 0.941 || y > 0.964) continue;
+          if (CW.arm[i] + CW.hand[i] > 0.25) continue;
+          if (CW.hips[i] + CW.torso[i] + CW.leg[i] < 0.55) continue;
+          const x = pa[i * 3], z = pa[i * 3 + 2];
+          if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (z < bz0) bz0 = z; if (z > bz1) bz1 = z;
+        }
+        if (bx1 < bx0) { bx0 = -0.16; bx1 = 0.16; bz0 = -0.13; bz1 = 0.115; }
+        const bcx = (bx0 + bx1) / 2, bcz = (bz0 + bz1) / 2, brx = (bx1 - bx0) / 2 + 0.006, brz = (bz1 - bz0) / 2 + 0.006, bY = 0.952;
+        const beltPoint = (a, off) => {
+          const ca = Math.cos(a), sa = Math.sin(a);
+          let nx = ca / brx, nz = sa / brz; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+          return { x: bcx + brx * ca + nx * off, y: bY, z: bcz + brz * sa + nz * off, nx, nz, yaw: Math.atan2(nx, nz) };
+        };
+        // 5a 环形皮带
+        {
+          const N = 88, sec = [[0.004, 0.0175], [0.011, 0.0175], [0.0165, 0.011], [0.0165, -0.011], [0.011, -0.018], [0.004, -0.018]];
+          const bp = [], bi = [];
+          for (let k = 0; k < N; k++) {
+            const a = k / N * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+            let nx = ca / brx, nz = sa / brz; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+            for (const [ro, yo] of sec) bp.push(bcx + brx * ca + nx * ro - hipsRest.x, bY + yo - hipsRest.y, bcz + brz * sa + nz * ro - hipsRest.z);
+          }
+          for (let k = 0; k < N; k++) for (let j = 0; j < sec.length - 1; j++) {
+            const a = k * sec.length + j, b = k * sec.length + j + 1, c = ((k + 1) % N) * sec.length + j, d = ((k + 1) % N) * sec.length + j + 1;
+            bi.push(a, c, b, b, c, d);
+          }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); g.setIndex(bi); g.computeVertexNormals();
+          const belt = new THREE.Mesh(g, M_leather); belt.name = 'ccBelt'; belt.castShadow = true; belt.receiveShadow = true; hipsAtt.add(belt);
+        }
+        // 5b 大银扣（偏右前：her right = -x）
+        const aB = Math.PI * 0.5 + 0.24, bpS = beltPoint(aB, 0.020);
+        const bk = new THREE.Group(); bk.name = 'ccBuckle';
+        bk.position.set(bpS.x - hipsRest.x, bpS.y - 0.001 - hipsRest.y, bpS.z - hipsRest.z); bk.rotation.y = bpS.yaw; hipsAtt.add(bk);
+        const addBk = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; bk.add(o); return o; };
+        addBk(new THREE.BoxGeometry(0.068, 0.0088, 0.012), M_metal, 0, 0.027, 0.003);
+        addBk(new THREE.BoxGeometry(0.068, 0.0088, 0.012), M_metal, 0, -0.027, 0.003);
+        addBk(new THREE.BoxGeometry(0.0088, 0.055, 0.012), M_metal, -0.0295, 0, 0.003);
+        addBk(new THREE.BoxGeometry(0.0088, 0.055, 0.012), M_metal, 0.0295, 0, 0.003);
+        addBk(new THREE.BoxGeometry(0.048, 0.0062, 0.008), M_metal, 0, 0.006, 0.004);
+        for (const [dx, dy] of [[-0.015, -0.011], [0.015, -0.011], [-0.015, 0.014], [0.015, 0.014]]) addBk(new THREE.SphereGeometry(0.0068, 12, 8), M_metal, dx, dy, 0.007, 0, 0, 0);
+        addBk(new THREE.CylinderGeometry(0.0062, 0.0062, 0.014, 12), M_metal, 0, -0.002, 0.006, Math.PI / 2, 0, 0);
+        // 皮带扣旁的皮环
+        addBk(new THREE.BoxGeometry(0.009, 0.055, 0.019), M_leather, 0.043, 0, -0.002);
+        addBk(new THREE.BoxGeometry(0.009, 0.055, 0.019), M_leather, 0.057, 0, -0.003);
+        // 5c 银色气眼
+        for (let k = 0; k < 9; k++) {
+          const a = 0.42 + k * 0.215; if (Math.abs(a - aB) < 0.30) continue;
+          const p = beltPoint(a, 0.019);
+          const tr = new THREE.Mesh(new THREE.TorusGeometry(0.0074, 0.0024, 6, 14), M_metal);
+          tr.position.set(p.x - hipsRest.x, bY - hipsRest.y, p.z - hipsRest.z); tr.rotation.y = p.yaw; tr.castShadow = true; hipsAtt.add(tr);
+        }
+        // 5d 右胯挂环 + 皮尾
+        {
+          const p = beltPoint(aB + 0.62, 0.020);
+          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.075, 0.007), M_leather);
+          tail.position.set(p.x - hipsRest.x - 0.004, bY - 0.030 - hipsRest.y, p.z - hipsRest.z + 0.002); tail.rotation.set(0.05, p.yaw, 0.12); tail.castShadow = true; hipsAtt.add(tail);
+          for (let j = 0; j < 2; j++) {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0155, 0.0032, 8, 20), M_metal);
+            ring.position.set(p.x - hipsRest.x - 0.010 - j * 0.010, bY - 0.070 - j * 0.030 - hipsRest.y, p.z - hipsRest.z + 0.004 + j * 0.002);
+            ring.rotation.set(j ? 0.2 : -0.1, p.yaw + (j ? 0.5 : 0), j ? 0.3 : -0.15); ring.castShadow = true; hipsAtt.add(ring);
+          }
+          const clip = new THREE.Mesh(new THREE.TorusGeometry(0.010, 0.003, 6, 14), M_metal);
+          clip.position.set(p.x - hipsRest.x, bY - 0.058 - hipsRest.y, p.z - hipsRest.z + 0.004); clip.rotation.y = p.yaw + 0.2; hipsAtt.add(clip);
+        }
+        // 5e 裤扣（腰带下沿）
+        {
+          const zf = bodyFrontZ(bcx, 0.929);
+          const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.005, 16), M_metal);
+          btn.position.set(bcx - hipsRest.x, 0.929 - hipsRest.y, zf + 0.011 - hipsRest.z); btn.rotation.x = Math.PI / 2; btn.castShadow = true; hipsAtt.add(btn);
+        }
+      }
+
+      // —— 6) 银色项链 + 小十字吊坠（挂 Spine，随躯干）
+      const spineAtt = attachOf('Spine');
+      if (spineAtt) {
+        const cpts = [], addCh = (x, y, z) => cpts.push(new THREE.Vector3(x - spineRest.x, y - spineRest.y, z - spineRest.z));
+        addCh(0, 1.408, bodyBackZ(0, 1.408) - 0.016);
+        addCh(0.045, 1.407, bodyBackZ(0.045, 1.407) - 0.010);
+        addCh(0.055, 1.400, torsoFrontZ(0.055, 1.400) + 0.014);
+        addCh(0.050, 1.380, torsoFrontZ(0.050, 1.380) + 0.014);
+        addCh(0.036, 1.352, torsoFrontZ(0.036, 1.352) + 0.014);
+        addCh(0.020, 1.326, torsoFrontZ(0.020, 1.326) + 0.015);
+        addCh(0.006, 1.308, torsoFrontZ(0.006, 1.308) + 0.016);
+        addCh(-0.006, 1.308, torsoFrontZ(-0.006, 1.308) + 0.016);
+        addCh(-0.020, 1.326, torsoFrontZ(-0.020, 1.326) + 0.015);
+        addCh(-0.036, 1.352, torsoFrontZ(-0.036, 1.352) + 0.014);
+        addCh(-0.050, 1.380, torsoFrontZ(-0.050, 1.380) + 0.014);
+        addCh(-0.055, 1.400, torsoFrontZ(-0.055, 1.400) + 0.014);
+        addCh(-0.045, 1.407, bodyBackZ(-0.045, 1.407) - 0.010);
+        // 让前垂段贴住胸/衣面：按各处实际前表面重算 z（避免被胸部挡住）
+        for (const p of cpts) { const wx = p.x + spineRest.x, wy = p.y + spineRest.y; if (wy < 1.399) p.z = bodyFrontZ(wx, wy) + 0.014 - spineRest.z; }
+        const curve = new THREE.CatmullRomCurve3(cpts, true, 'centripetal', 0.5);
+        const ng = new THREE.TubeGeometry(curve, 110, 0.0011, 6, true);
+        const chain = new THREE.Mesh(ng, M_metal); chain.name = 'ccNecklace'; chain.castShadow = true; spineAtt.add(chain);
+        for (let k = 0; k < 20; k++) {
+          const p = curve.getPointAt((k + 0.5) / 20);
+          const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0017, 8, 6), M_metal); bead.position.copy(p); spineAtt.add(bead);
+        }
+        const py = 1.284, pz = bodyFrontZ(0, py) + 0.018;
+        const pend = new THREE.Group(); pend.name = 'ccPendant'; pend.position.set(-spineRest.x, py - spineRest.y, pz - spineRest.z); spineAtt.add(pend);
+        const barV = new THREE.Mesh(new THREE.BoxGeometry(0.0038, 0.022, 0.0038), M_metal); barV.position.set(0, -0.010, 0.004); pend.add(barV);
+        const barH = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.0038, 0.0038), M_metal); barH.position.set(0, -0.006, 0.0042); pend.add(barH);
+        const jump = new THREE.Mesh(new THREE.TorusGeometry(0.0038, 0.0013, 5, 10), M_metal); jump.position.set(0, 0.004, 0.003); pend.add(jump);
+      }
+
+      // —— 7) 精致大眼娃娃妆面部贴花（解析式脸部曲面，稳定贴合、不随旧发/鼻尖采样漂移）
+      faceFrontZ = faceSurfaceZ;
+      rig.dbgFace = { rh: [headRest.x, headRest.y, headRest.z], sp: spineRest.toArray().map(v => +v.toFixed(3)), b: [bodyBackZ(0, 1.55), bodyBackZ(0, 1.5), bodyBackZ(0, 1.4), bodyBackZ(0, 1.3), bodyBackZ(0, 1.1), bodyBackZ(0.08, 1.35)].map(v => +v.toFixed(3)), zEye: faceSurfaceZ(0.0345, 1.557), zLip: faceSurfaceZ(0, 1.4845), zCheek: faceSurfaceZ(0.043, 1.516), zNose: faceSurfaceZ(0, 1.505) };
+      const M_decal = (tex, glow = 0.16, matte = false) => new THREE.MeshStandardMaterial({ map: tex, transparent: true, opacity: 1, roughness: matte ? 0.72 : 0.55, metalness: 0, emissive: new THREE.Color(0xffffff), emissiveMap: tex, emissiveIntensity: glow, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+      function decalGeo(cx, cy, w, h, nx, ny, zFn, off, rest) {
+        const p = [], uv = [], idx = [], nrm = [];
+        for (let j = 0; j <= ny; j++) {
+          const v = j / ny, y = cy + (v - 0.5) * h;
+          for (let i = 0; i <= nx; i++) {
+            const u = i / nx, x = cx + (u - 0.5) * w, z = zFn(x, y) + off;
+            p.push(x - rest.x, y - rest.y, z - rest.z); uv.push(u, v); nrm.push(0, 0, 1);
+          }
+        }
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
+      }
+      // 椭圆形羽化底妆：只覆盖旧眼/旧唇区域，边缘透明过渡，避免矩形补丁
+      function softEllipse(g, cx, cy, rx, ry, stops) {
+        g.save(); g.translate(cx, cy); g.scale(1, ry / rx);
+        const rg = g.createRadialGradient(0, 0, rx * 0.55, 0, 0, rx);
+        for (const [t, col] of stops) rg.addColorStop(t, col);
+        g.fillStyle = rg; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill(); g.restore();
+      }
+      const headAttFace = attachOf('Head');
+      if (headAttFace) {
+        headAttFace.position.copy(headSkinDelta).multiplyScalar(100); // 对齐蒙皮后的真实头部（静止姿与绑定姿差约 3cm）
+        // 7a 眼妆：肤底椭圆遮旧眼 + 杏形大眼 + 深棕黑大瞳 + 浓黑上挑眼线/尖睫毛 + 下睑粉卧蚕
+        const makeEyeCanvas = () => {
+          const w = 512, h = 336, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+          g.clearRect(0, 0, w, h);
+          // 眼周粉棕晕染（不再铺肤底椭圆：旧眼妆已在底色贴图中抹净，避免3/4视角出现贴片色差）
+          softEllipse(g, 270, 150, 215, 150, [[0, 'rgba(232,158,164,0.26)'], [0.6, 'rgba(238,176,180,0.13)'], [1, 'rgba(244,224,218,0)']]);
+          // 眼白：杏形（外眼角向右上挑）
+          const eyePath = () => { g.beginPath(); g.moveTo(72, 184); g.bezierCurveTo(112, 112, 208, 66, 304, 72); g.bezierCurveTo(374, 78, 428, 110, 462, 148); g.bezierCurveTo(424, 202, 356, 248, 264, 252); g.bezierCurveTo(176, 254, 110, 226, 72, 184); g.closePath(); };
+          eyePath(); g.save(); g.clip();
+          let lg = g.createLinearGradient(0, 60, 0, 258); lg.addColorStop(0, '#e6d8d6'); lg.addColorStop(0.30, '#fbf5f1'); lg.addColorStop(1, '#fffdfb'); g.fillStyle = lg; g.fillRect(0, 0, w, h);
+          // 内眼角粉肉
+          let rg = g.createRadialGradient(92, 186, 2, 92, 186, 58); rg.addColorStop(0, 'rgba(230,146,150,0.72)'); rg.addColorStop(1, 'rgba(230,146,150,0)'); g.fillStyle = rg; g.fillRect(50, 120, 120, 130);
+          // 虹膜：大而亮，深棕黑渐变（比旧版略收，不再夸张占满眼眶）
+          const ix = 284, iy = 166, ir = 86;
+          rg = g.createRadialGradient(ix - 8, iy + 8, 8, ix, iy, ir);
+          rg.addColorStop(0, '#1a0f0d'); rg.addColorStop(0.32, '#2f1c17'); rg.addColorStop(0.62, '#543227'); rg.addColorStop(0.86, '#2a1814'); rg.addColorStop(1, '#0b0707');
+          g.fillStyle = rg; g.beginPath(); g.arc(ix, iy, ir, 0, Math.PI * 2); g.fill();
+          g.save(); g.beginPath(); g.arc(ix, iy, ir - 4, 0, Math.PI * 2); g.clip();
+          for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, r0 = ir * 0.40, r1 = ir * (0.80 + 0.12 * Math.sin(k * 3.1)); g.strokeStyle = k % 2 ? 'rgba(150,96,76,0.20)' : 'rgba(8,5,5,0.28)'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(ix + Math.cos(a) * r0, iy + Math.sin(a) * r0); g.lineTo(ix + Math.cos(a) * r1, iy + Math.sin(a) * r1); g.stroke(); }
+          // 下半虹膜暖棕反光
+          g.fillStyle = 'rgba(176,112,88,0.38)'; g.beginPath(); g.ellipse(ix + 2, iy + 38, 50, 25, 0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#070505'; g.beginPath(); g.arc(ix, iy - 2, 36, 0, Math.PI * 2); g.fill();
+          g.restore();
+          g.strokeStyle = '#080606'; g.lineWidth = 7; g.beginPath(); g.arc(ix, iy, ir - 2, 0, Math.PI * 2); g.stroke();
+          // 水光高光
+          const catchLight = (cx, cy, r, a) => { const cg = g.createRadialGradient(cx, cy, 0, cx, cy, r); cg.addColorStop(0, 'rgba(255,255,255,' + a + ')'); cg.addColorStop(0.55, 'rgba(255,255,255,' + (a * 0.72) + ')'); cg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = cg; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); };
+          catchLight(250, 132, 27, 0.98); catchLight(318, 182, 12, 0.86); catchLight(302, 120, 7, 0.78);
+          // 上眼睑投影（压低虹膜上缘，眼睛更有神）
+          lg = g.createLinearGradient(0, 64, 0, 136); lg.addColorStop(0, 'rgba(30,18,18,0.66)'); lg.addColorStop(0.55, 'rgba(30,18,18,0.20)'); lg.addColorStop(1, 'rgba(30,18,18,0)'); g.fillStyle = lg; g.fillRect(60, 58, 420, 90);
+          // 下睑粉线 + 卧蚕阴影
+          g.strokeStyle = 'rgba(216,118,130,0.62)'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(152, 238); g.quadraticCurveTo(276, 264, 398, 206); g.stroke();
+          g.restore();
+          // 上眼线：浓黑、外眼角上挑拉长
+          g.strokeStyle = '#0b0708'; g.lineCap = 'round';
+          g.lineWidth = 19; g.beginPath(); g.moveTo(74, 186); g.bezierCurveTo(114, 112, 208, 68, 304, 74); g.bezierCurveTo(372, 80, 424, 112, 456, 148); g.stroke();
+          g.lineWidth = 10; g.beginPath(); g.moveTo(448, 144); g.quadraticCurveTo(478, 134, 496, 112); g.stroke();
+          // 上睫毛：外半段拉长尖刺，内半段短细
+          const lashes = [[188, 86, 182, 60, 9], [228, 74, 228, 46, 10], [270, 70, 278, 40, 11], [312, 74, 330, 46, 12], [352, 84, 380, 54, 13], [390, 100, 428, 70, 13], [424, 122, 470, 96, 11], [448, 140, 492, 124, 8]];
+          for (const [x0, y0, x1, y1, wd] of lashes) { g.fillStyle = '#0c0809'; g.beginPath(); g.moveTo(x0 - wd * 0.5, y0 + 4); g.quadraticCurveTo((x0 + x1) / 2 - 2, (y0 + y1) / 2 - 4, x1, y1); g.quadraticCurveTo((x0 + x1) / 2 + wd * 0.35, (y0 + y1) / 2 + 5, x0 + wd * 0.5, y0 - 2); g.closePath(); g.fill(); }
+          // 下眼线 + 少量下睫毛
+          g.strokeStyle = 'rgba(40,26,26,0.72)'; g.lineWidth = 3.8; g.beginPath(); g.moveTo(252, 252); g.bezierCurveTo(328, 246, 398, 208, 446, 156); g.stroke();
+          const low = [[344, 238, 356, 260], [380, 218, 398, 242], [414, 190, 438, 210]];
+          for (const [x0, y0, x1, y1] of low) { g.strokeStyle = 'rgba(18,12,13,0.85)'; g.lineWidth = 2.8; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+          // 双眼皮褶皱
+          g.strokeStyle = 'rgba(126,78,72,0.34)'; g.lineWidth = 3.6; g.beginPath(); g.moveTo(140, 120); g.bezierCurveTo(204, 74, 300, 58, 388, 92); g.stroke();
+          return cv;
+        };
+        const eyeCv = makeEyeCanvas();
+        const eyeCvM = document.createElement('canvas'); eyeCvM.width = eyeCv.width; eyeCvM.height = eyeCv.height;
+        const eg = eyeCvM.getContext('2d'); eg.translate(eyeCvM.width, 0); eg.scale(-1, 1); eg.drawImage(eyeCv, 0, 0);
+        const eyeTexR = new THREE.CanvasTexture(eyeCv); eyeTexR.colorSpace = THREE.SRGBColorSpace; eyeTexR.anisotropy = 8;
+        const eyeTexL = new THREE.CanvasTexture(eyeCvM); eyeTexL.colorSpace = THREE.SRGBColorSpace; eyeTexL.anisotropy = 8;
+        rig.eyes = new THREE.Group(); rig.eyes.name = 'ccEyes'; headAttFace.add(rig.eyes);
+        for (const [sx, tex] of [[1, eyeTexR], [-1, eyeTexL]]) {
+          const eg2 = decalGeo(sx * 0.0345, 1.540, 0.052, 0.0341, 16, 12, faceSurfaceZ, 0.0018, headRest);
+          const dm = new THREE.Mesh(eg2, M_decal(tex, 0.14, true)); dm.renderOrder = 8; dm.frustumCulled = false; rig.eyes.add(dm);
+        }
+        // 7a2 眉毛：深棕黑细长平眉（微挑），贴花在刘海下方
+        {
+          const browCv = document.createElement('canvas'); browCv.width = 512; browCv.height = 128;
+          const g = browCv.getContext('2d'); g.clearRect(0, 0, 512, 128); g.lineCap = 'round';
+          g.strokeStyle = 'rgba(34,25,23,0.90)'; g.lineWidth = 26; g.beginPath(); g.moveTo(92, 82); g.quadraticCurveTo(244, 56, 406, 62); g.stroke();
+          g.strokeStyle = 'rgba(28,20,18,0.92)'; g.lineWidth = 15; g.beginPath(); g.moveTo(376, 62); g.quadraticCurveTo(438, 58, 484, 48); g.stroke();
+          g.strokeStyle = 'rgba(42,30,27,0.62)'; g.lineWidth = 11; g.beginPath(); g.moveTo(66, 84); g.quadraticCurveTo(82, 76, 108, 74); g.stroke();
+          const browCvM = document.createElement('canvas'); browCvM.width = 512; browCvM.height = 128;
+          const bg = browCvM.getContext('2d'); bg.translate(512, 0); bg.scale(-1, 1); bg.drawImage(browCv, 0, 0);
+          for (const [sx, cv] of [[1, browCv], [-1, browCvM]]) {
+            const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+            const bm2 = new THREE.Mesh(decalGeo(sx * 0.0345, 1.5665, 0.050, 0.0125, 12, 5, faceSurfaceZ, 0.0013, headRest), M_decal(tx, 0.10, true));
+            bm2.renderOrder = 7; bm2.frustumCulled = false; headAttFace.add(bm2);
+          }
+        }
+        // 7b 腮红（眼下+苹果肌，柔和粉）
+        const blushCv = document.createElement('canvas'); blushCv.width = 256; blushCv.height = 192;
+        {
+          const g = blushCv.getContext('2d'); g.clearRect(0, 0, 256, 192); g.save(); g.translate(128, 100); g.scale(1, 0.66);
+          const rg = g.createRadialGradient(0, 0, 6, 0, 0, 118); rg.addColorStop(0, 'rgba(240,122,138,0.62)'); rg.addColorStop(0.45, 'rgba(240,132,146,0.34)'); rg.addColorStop(1, 'rgba(242,150,160,0)');
+          g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 118, 0, Math.PI * 2); g.fill(); g.restore();
+        }
+        const blushTex = new THREE.CanvasTexture(blushCv); blushTex.colorSpace = THREE.SRGBColorSpace;
+        rig.eyesLit = new THREE.Group(); rig.eyesLit.name = 'ccBlush'; headAttFace.add(rig.eyesLit);
+        const mb = M_decal(blushTex, 0.08, true); mb.opacity = 0.9;
+        for (const sx of [-1, 1]) {
+          const bg2 = decalGeo(sx * 0.043, 1.516, 0.046, 0.030, 10, 8, faceSurfaceZ, 0.0012, headRest);
+          const bm = new THREE.Mesh(bg2, mb); bm.renderOrder = 6; bm.frustumCulled = false; rig.eyesLit.add(bm);
+        }
+        // 鼻头一点点粉
+        const noseCv = document.createElement('canvas'); noseCv.width = 96; noseCv.height = 96;
+        { const g = noseCv.getContext('2d'); const rg = g.createRadialGradient(48, 48, 2, 48, 48, 44); rg.addColorStop(0, 'rgba(238,132,142,0.45)'); rg.addColorStop(1, 'rgba(238,140,150,0)'); g.fillStyle = rg; g.fillRect(0, 0, 96, 96); }
+        const noseTex = new THREE.CanvasTexture(noseCv); noseTex.colorSpace = THREE.SRGBColorSpace;
+        const nmb = M_decal(noseTex, 0.08, true); nmb.opacity = 0.8;
+        const nm = new THREE.Mesh(decalGeo(0, 1.505, 0.018, 0.014, 6, 5, faceSurfaceZ, 0.0014, headRest), nmb); nm.renderOrder = 7; nm.frustumCulled = false; headAttFace.add(nm);
+        // 7c 水润粉唇：肤底椭圆遮旧唇 + 饱满唇峰 + 渐变粉润 + 水光
+        const lipCv = document.createElement('canvas'); lipCv.width = 512; lipCv.height = 300;
+        {
+          const g = lipCv.getContext('2d'); g.clearRect(0, 0, 512, 300);
+          // 旧唇色已在底色贴图中抹净，唇妆只画唇体与水光（透明底）
+          const lipPath = () => { g.beginPath(); g.moveTo(78, 158); g.bezierCurveTo(114, 138, 152, 108, 192, 110); g.bezierCurveTo(222, 112, 238, 128, 256, 128); g.bezierCurveTo(274, 128, 290, 112, 320, 110); g.bezierCurveTo(360, 108, 398, 138, 434, 158); g.bezierCurveTo(404, 190, 352, 224, 300, 232); g.bezierCurveTo(276, 236, 236, 236, 212, 232); g.bezierCurveTo(160, 224, 108, 190, 78, 158); g.closePath(); };
+          lipPath(); g.save(); g.clip();
+          const lg = g.createLinearGradient(0, 108, 0, 236); lg.addColorStop(0, '#c86f7b'); lg.addColorStop(0.30, '#d9848d'); lg.addColorStop(0.58, '#ec9ba1'); lg.addColorStop(0.82, '#e2858e'); lg.addColorStop(1, '#d0707c');
+          g.fillStyle = lg; g.fillRect(60, 96, 400, 150);
+          // 下唇水光
+          let rg = g.createRadialGradient(256, 196, 2, 256, 196, 92); rg.addColorStop(0, 'rgba(255,240,240,0.55)'); rg.addColorStop(0.55, 'rgba(255,232,234,0.16)'); rg.addColorStop(1, 'rgba(255,232,234,0)'); g.fillStyle = rg; g.beginPath(); g.ellipse(256, 196, 82, 32, 0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = 'rgba(255,255,255,0.52)'; g.beginPath(); g.ellipse(206, 190, 22, 9, -0.12, 0, Math.PI * 2); g.fill();
+          g.fillStyle = 'rgba(255,255,255,0.30)'; g.beginPath(); g.ellipse(304, 186, 12, 6, 0.2, 0, Math.PI * 2); g.fill();
+          // 唇峰高光
+          rg = g.createRadialGradient(220, 118, 1, 220, 118, 32); rg.addColorStop(0, 'rgba(255,238,238,0.42)'); rg.addColorStop(1, 'rgba(255,238,238,0)'); g.fillStyle = rg; g.fillRect(180, 92, 90, 56);
+          g.restore();
+          // 唇线 & 嘴角
+          lipPath(); g.strokeStyle = 'rgba(128,64,76,0.52)'; g.lineWidth = 3.2; g.stroke();
+          g.strokeStyle = '#8d414e'; g.lineWidth = 5.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(82, 158); g.bezierCurveTo(130, 154, 178, 142, 212, 148); g.bezierCurveTo(232, 151, 244, 153, 256, 153); g.bezierCurveTo(268, 153, 280, 151, 300, 148); g.bezierCurveTo(334, 142, 382, 154, 430, 158); g.stroke();
+          g.fillStyle = 'rgba(116,58,66,0.42)'; g.beginPath(); g.arc(80, 158, 4.2, 0, Math.PI * 2); g.arc(432, 158, 4.2, 0, Math.PI * 2); g.fill();
+        }
+        const lipTex = new THREE.CanvasTexture(lipCv); lipTex.colorSpace = THREE.SRGBColorSpace; lipTex.anisotropy = 8;
+        const lipMesh = new THREE.Mesh(decalGeo(0, 1.4845, 0.052, 0.0305, 14, 9, faceSurfaceZ, 0.0016, headRest), M_decal(lipTex, 0.12, true)); lipMesh.renderOrder = 9; lipMesh.frustumCulled = false; headAttFace.add(lipMesh);
+        // 7d 耳饰：左侧小银耳钉/耳圈
+        for (const sx of [-1, 1]) {
+          const ex = sx * 0.083, ey = 1.536, ez = -0.004 + headRest.z;
+          const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.0075, 0.0017, 6, 14), M_metal);
+          hoop.position.set(ex - headRest.x, ey - headRest.y, ez - headRest.z); hoop.rotation.y = sx * 0.7; headAttFace.add(hoop);
+          if (sx > 0) {
+            const stud = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 8, 6), M_metal);
+            stud.position.set(ex * 1.01 - headRest.x, 1.552 - headRest.y, ez - headRest.z); headAttFace.add(stud);
+            const hoop2 = new THREE.Mesh(new THREE.TorusGeometry(0.0052, 0.0014, 6, 12), M_metal);
+            hoop2.position.set(ex * 1.01 - headRest.x, 1.520 - headRest.y, ez - headRest.z); hoop2.rotation.y = 0.8; headAttFace.add(hoop2);
+          }
+        }
+      }
+
+      // —— 8) 蓝黑长直发：齐刘海 + 脸侧长碎发 + 高颅顶半扎蓬松 + 及背长发 + 冷调高光发丝
+      const headAtt = attachOf('Head');
+      if (headAtt) {
+        headAtt.position.copy(headSkinDelta).multiplyScalar(100); // 对齐蒙皮后的真实头部
+        const hg = new THREE.Group(); hg.name = 'ccHair'; hg.scale.setScalar(1); headAtt.add(hg); rig.hair = hg;
+        function addHairMesh(geo, mat, rest, parent, name) {
+          const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; if (name) m.name = name; parent.add(m); return m;
+        }
+        function ellipHair(rx, ry, rz, px, py, pz, mat, parent, rest, rot) {
+          const g = new THREE.SphereGeometry(1, 24, 16); g.scale(rx, ry, rz);
+          if (rot) { if (rot[0]) g.rotateX(rot[0]); if (rot[1]) g.rotateY(rot[1]); if (rot[2]) g.rotateZ(rot[2]); }
+          g.translate(px - rest.x, py - rest.y, pz - rest.z);
+          return addHairMesh(g, mat || M_hair, rest, parent);
+        }
+        function strandGeo(pts, r0, r1, nSeg, radial, rest) {
+          const curve = new THREE.CatmullRomCurve3(pts.map(a => new THREE.Vector3(a[0] - rest.x, a[1] - rest.y, a[2] - rest.z)), false, 'centripetal', 0.5);
+          const frames = curve.computeFrenetFrames(nSeg, false), pp = [], ii = [], rad = radial || 6;
+          for (let i = 0; i <= nSeg; i++) {
+            const t = i / nSeg, P = curve.getPointAt(t), N = frames.normals[i], B = frames.binormals[i];
+            const rr = (r0 + (r1 - r0) * Math.pow(t, 0.9)) * (i === nSeg ? 0.22 : 1);
+            for (let j = 0; j < rad; j++) { const a = j / rad * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); pp.push(P.x + (N.x * c + B.x * s) * rr, P.y + (N.y * c + B.y * s) * rr, P.z + (N.z * c + B.z * s) * rr); }
+          }
+          for (let i = 0; i < nSeg; i++) for (let j = 0; j < rad; j++) { const a = i * rad + j, b = i * rad + (j + 1) % rad, c = (i + 1) * rad + j, d = (i + 1) * rad + (j + 1) % rad; ii.push(a, c, b, b, c, d); }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setIndex(ii); g.computeVertexNormals(); return g;
+        }
+        // 8a 发壳（椭球剪裁：露脸窗口、底部敞开）
+        {
+          const C = { x: 0, y: 1.558, z: -0.014 }, RAD = { x: 0.108, y: 0.145, z: 0.130 };
+          const g0 = new THREE.SphereGeometry(1, 64, 44);
+          const p0 = g0.attributes.position, uv0 = g0.attributes.uv, n0 = g0.attributes.normal, idx0 = g0.index.array;
+          const pp = [], uu = [], nn = [];
+          for (let t = 0; t < idx0.length; t += 3) {
+            const i0 = idx0[t], i1 = idx0[t + 1], i2 = idx0[t + 2];
+            const cx = (p0.getX(i0) + p0.getX(i1) + p0.getX(i2)) / 3, cy = (p0.getY(i0) + p0.getY(i1) + p0.getY(i2)) / 3, cz = (p0.getZ(i0) + p0.getZ(i1) + p0.getZ(i2)) / 3;
+            const yw = C.y + cy * RAD.y;
+            if (cy < -0.74) continue;                                             // 底部/后颈敞开
+            if (cz > -0.02 && yw < 1.617 && Math.abs(cx) < 0.72) continue;        // 露脸 + 两侧脸颊窗
+            for (const ii of [i0, i1, i2]) {
+              pp.push(p0.getX(ii) * RAD.x + C.x - headRest.x, p0.getY(ii) * RAD.y + C.y - headRest.y, p0.getZ(ii) * RAD.z + C.z - headRest.z);
+              uu.push(uv0.getX(ii) * 1.5, uv0.getY(ii) * 1.2); nn.push(n0.getX(ii) / RAD.x, n0.getY(ii) / RAD.y, n0.getZ(ii) / RAD.z);
+            }
+          }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uu, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.normalizeNormals();
+          addHairMesh(g, M_hair, headRest, hg, 'ccHairCap');
+        }
+        // 8b 高颅顶蓬松发量（贴头型的薄层，不堆成大发髻/米奇耳）
+        ellipHair(0.078, 0.038, 0.070, 0, 1.650, -0.036, M_hair, hg, headRest);
+        ellipHair(0.028, 0.048, 0.060, 0.084, 1.602, -0.022, M_hair, hg, headRest);
+        ellipHair(0.028, 0.048, 0.060, -0.084, 1.602, -0.022, M_hair, hg, headRest);
+        ellipHair(0.086, 0.068, 0.060, 0, 1.578, -0.078, M_hair, hg, headRest);
+        ellipHair(0.030, 0.024, 0.030, 0.022, 1.650, -0.058, M_hairPlain, hg, headRest, [0.2, 0.3, -0.2]);
+        ellipHair(0.030, 0.024, 0.030, -0.022, 1.650, -0.058, M_hairPlain, hg, headRest, [0.2, -0.3, 0.2]);
+        // 8c 齐刘海：贴额薄片 + 17 缕发束（中间齐、两侧渐长顺到颧骨）
+        const bangBottom = (x) => {
+          const ax = Math.abs(x);
+          let by = 1.579 - 0.055 * SX(0.050, 0.094, ax);
+          by -= 0.0035 * Math.exp(-Math.pow((ax - 0.019) / 0.012, 2));
+          by += 0.0022 * Math.sin(x * 250 + 0.6) * SX(0.012, 0.080, ax);
+          return by;
+        };
+        {
+          const nx = 26, ny = 12, pp = [], ii = [], nn = [];
+          for (let j = 0; j <= ny; j++) {
+            const v = j / ny;
+            for (let i = 0; i <= nx; i++) {
+              const u = i / nx * 2 - 1, x = u * 0.087;
+              const yt = 1.641 - 0.008 * u * u, yb = bangBottom(x), y = yt + (yb - yt) * v;
+              const z = faceFrontZ(x, y) + 0.0085 + 0.0012 * Math.sin(u * 20 + v * 2.2);
+              pp.push(x - headRest.x, y - headRest.y, z - headRest.z);
+            }
+          }
+          for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; ii.push(a, b, c, b, d, c); }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setIndex(ii); g.computeVertexNormals();
+          addHairMesh(g, M_hairPlain, headRest, hg, 'ccBangsSheet');
+        }
+        for (let i = 0; i < 17; i++) {
+          const fx = -0.080 + i * 0.010 + 0.0022 * Math.sin(i * 2.1), u = fx / 0.087, yt = 1.642 - 0.008 * u * u;
+          const pt = [
+            [fx * 0.90, yt, faceFrontZ(fx * 0.90, yt) + 0.0105],
+            [fx * 0.99, 1.618, faceFrontZ(fx * 0.99, 1.618) + 0.0138],
+            [fx, 1.596, faceFrontZ(fx, 1.596) + 0.0152],
+            [fx * 1.015, bangBottom(fx) + 0.006, faceFrontZ(fx * 1.015, bangBottom(fx) + 0.006) + 0.0142]
+          ];
+          addHairMesh(strandGeo(pt, 0.0032, 0.0014, 12, 6, headRest), i % 5 === 2 ? M_hair : M_hairPlain, headRest, hg);
+        }
+        for (let i = 0; i < 6; i++) {
+          const fx = -0.058 + i * 0.022, yt = 1.641 - 0.008 * Math.pow(fx / 0.087, 2);
+          const pt = [[fx * 0.95, yt, faceFrontZ(fx * 0.95, yt) + 0.0135], [fx, 1.608, faceFrontZ(fx, 1.608) + 0.0162], [fx * 1.02, bangBottom(fx) - 0.005, faceFrontZ(fx * 1.02, bangBottom(fx) - 0.005) + 0.016]];
+          addHairMesh(strandGeo(pt, 0.0013, 0.0005, 9, 4, headRest), M_hairHi, headRest, hg);
+        }
+        // 8d 脸侧长碎发（顺着脸颊/肩头垂到胸下，前端贴住衣胸不穿模）
+        for (const sx of [-1, 1]) {
+          const safeZ = (x, y, z) => { if (y < 1.455) { const fz = bodyFrontZ(x, y); z = Math.max(z, fz + 0.012); } else { const fz = faceFrontZ(x, y); z = Math.max(z, fz + 0.010); } return z; };
+          const main = [
+            [sx * 0.064, 1.632, 0.044], [sx * 0.086, 1.592, 0.055], [sx * 0.091, 1.540, 0.060], [sx * 0.088, 1.488, 0.062],
+            [sx * 0.082, 1.435, 0.062], [sx * 0.080, 1.382, 0.060], [sx * 0.075, 1.330, 0.058], [sx * 0.066, 1.278, 0.058], [sx * 0.054, 1.238, 0.058]
+          ].map(p => [p[0], p[1], safeZ(p[0], p[1], p[2])]);
+          addHairMesh(strandGeo(main, 0.0100, 0.0022, 22, 8, headRest), M_hairPlain, headRest, hg);
+          const thin = [
+            [sx * 0.058, 1.628, 0.052], [sx * 0.079, 1.586, 0.067], [sx * 0.080, 1.530, 0.072], [sx * 0.074, 1.474, 0.072],
+            [sx * 0.065, 1.418, 0.070], [sx * 0.061, 1.360, 0.070], [sx * 0.052, 1.308, 0.068], [sx * 0.040, 1.262, 0.066], [sx * 0.030, 1.226, 0.065]
+          ].map(p => [p[0], p[1], safeZ(p[0], p[1], p[2])]);
+          addHairMesh(strandGeo(thin, 0.0056, 0.0014, 20, 7, headRest), M_hair, headRest, hg);
+          const wisp = [
+            [sx * 0.072, 1.624, 0.050], [sx * 0.089, 1.580, 0.064], [sx * 0.092, 1.532, 0.069], [sx * 0.090, 1.486, 0.069], [sx * 0.086, 1.448, 0.066]
+          ].map(p => [p[0], p[1], safeZ(p[0], p[1], p[2])]);
+          addHairMesh(strandGeo(wisp, 0.0036, 0.0009, 12, 6, headRest), M_hairHi, headRest, hg);
+        }
+        // 8e 及背长发（挂 Spine，贴后脑/肩背）：底层发片 + 7 缕大波浪发束 + 高光发丝 + 半扎马尾束
+        if (spineAtt) {
+          const bg = new THREE.Group(); bg.name = 'ccBackHair'; spineAtt.add(bg);
+          {
+            const nx = 16, ny = 20, pp = [], ii = [];
+            for (let j = 0; j <= ny; j++) {
+              const s = j / ny, yTop = 1.565, halfW = 0.082 + 0.055 * SX(0.0, 0.56, s) - 0.012 * SX(0.80, 1.0, s);
+              for (let i = 0; i <= nx; i++) {
+                const u = i / nx * 2 - 1, x = u * halfW + 0.006 * Math.sin(s * 9 + u * 3.1) * SX(0.1, 0.5, s);
+                const yEdge = 1.078 + 0.030 * Math.pow(Math.abs(u), 1.7) + 0.011 * Math.sin(u * 11 + 1.2);
+                const y = yTop + (yEdge - yTop) * s;
+                const bz = bodyBackZ(x, y);
+                const z = bz - 0.020 - 0.004 * Math.sin(u * 7 + s * 5) - 0.003 * SX(0.2, 0.9, s);
+                pp.push(x - spineRest.x, y - spineRest.y, z - spineRest.z);
+              }
+            }
+            for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; ii.push(a, b, c, b, d, c); }
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setIndex(ii); g.computeVertexNormals();
+            addHairMesh(g, M_hairPlain, spineRest, bg, 'ccBackSheet');
+          }
+          for (let k = -3; k <= 3; k++) {
+            const u = k / 3, pts = [], nSegP = 8;
+            for (let j = 0; j <= nSegP; j++) {
+              const s = j / nSegP, yTop = 1.545, yEnd = 1.086 + 0.036 * Math.abs(u) + 0.014 * Math.sin(k * 1.7);
+              const y = yTop + (yEnd - yTop) * s;
+              const spread = 0.080 + 0.050 * SX(0.0, 0.68, s) - 0.010 * SX(0.82, 1.0, s);
+              const x = u * spread + 0.010 * Math.sin(s * 5.8 + k * 1.3) * SX(0.12, 0.6, s);
+              const bz = bodyBackZ(x, y);
+              const z = bz - 0.032 - 0.005 * Math.sin(s * 6.2 + k * 0.9) - 0.004 * SX(0.15, 0.9, s);
+              pts.push([x, y, z]);
+            }
+            addHairMesh(strandGeo(pts, 0.0105 + 0.002 * Math.cos(k * 1.4), 0.0030, 22, 8, spineRest), k % 2 === 0 ? M_hairPlain : M_hair, spineRest, bg);
+          }
+          for (let k = 0; k < 4; k++) {
+            const u = -0.62 + k * 0.41, pts = [];
+            for (let j = 0; j <= 6; j++) {
+              const s = j / 6, y = 1.525 + (1.115 + 0.02 * Math.abs(u) - 1.525) * s;
+              const x = u * (0.080 + 0.042 * SX(0, 0.7, s)) + 0.012 * Math.sin(s * 5.6 + k * 1.5) * s;
+              pts.push([x, y, bodyBackZ(x, y) - 0.038 - 0.002 * Math.sin(s * 7 + k)]);
+            }
+            addHairMesh(strandGeo(pts, 0.0020, 0.0008, 18, 4, spineRest), M_hairHi, spineRest, bg);
+          }
+          // 半扎马尾高束（从发髻向两侧肩背垂落的两束蓬松发流）
+          for (const sx of [-1, 1]) {
+            const tail = [[sx * 0.012, 1.656, -0.075], [sx * 0.042, 1.612, -0.108], [sx * 0.068, 1.545, -0.122], [sx * 0.086, 1.470, -0.118], [sx * 0.092, 1.395, -0.108], [sx * 0.086, 1.322, -0.098], [sx * 0.078, 1.272, -0.090]];
+            const tpts = tail.map(p => [p[0], p[1], Math.min(p[2], bodyBackZ(p[0], p[1]) - 0.020)]);
+            addHairMesh(strandGeo(tpts, 0.0095, 0.0024, 20, 8, spineRest), M_hair, spineRest, bg);
+          }
+        }
+        // 8f 闭眼眼皮（冷白皮 + 睡颜睫毛弧线，盖住大眼贴花）
+        rig.lids = new THREE.Group(); rig.lids.name = 'ccLids'; rig.lids.visible = false; headAtt.add(rig.lids);
+        for (const sx of [-1, 1]) {
+          const ex = sx * 0.0345, ey = 1.540, ez = faceFrontZ(ex, ey) + 0.0024;
+          const lid = mesh(new THREE.SphereGeometry(0.0188, 18, 12), M_lid, ex - headRest.x, ey - headRest.y, ez - headRest.z, 1.04, 0.48, 0.40);
+          rig.lids.add(lid);
+          const arc = new THREE.Mesh(new THREE.TorusGeometry(0.0168, 0.0016, 5, 16, Math.PI * 0.76), M_lash);
+          arc.position.set(ex - headRest.x, ey + 0.0005 - headRest.y, ez + 0.0046 - headRest.z); arc.rotation.z = Math.PI + (Math.PI - Math.PI * 0.76) / 2;
+          rig.lids.add(arc);
+        }
       }
     }
 
-    // —— 粉色尖头细高跟：沿脚长放样（loft）的鞋楦，挂左右 Foot 骨；局部坐标 = armature 世界偏移
+    // —— 黑色尖头细高跟：沿脚长放样（loft）的鞋楦，挂左右 Foot 骨；局部坐标 = armature 世界偏移
     // 截面：超椭圆（顶部圆润、底部略平）；站位从尖头 → 前掌 → 脚背 → 后跟 → 收口，整只脚包在鞋里只露脚踝
     function pumpShoeGeo(sx) {
       // [z, cx, y_bottom, y_top, half_width]，local（相对 Foot 骨）；
