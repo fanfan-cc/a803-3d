@@ -17,16 +17,19 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/X64IItD4rn" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/dsq0gWNVtz" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
           grep -q "MOCAP_CLIPS" /tmp/new_index.html
           grep -q "TV_LYRICS_SUNNY" /tmp/new_index.html
+          grep -q "poseStretch" /tmp/new_index.html
+          grep -q "poseEatChairHold" /tmp/new_index.html
+          grep -q "DINING_CHAIR_PULL" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: live scrolling TV lyrics and playback animation"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: wake stretch and meal chair pull/push"; git push; fi
