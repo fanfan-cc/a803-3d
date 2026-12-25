@@ -679,6 +679,166 @@ function limestoneDraw(g, s) {
     }
   }
 }
+/* 客厅独立柱：毛石 / 文化石砌筑贴图（参考现场实拍照片）
+ * 1024px = 600×600mm 模数；4 皮错缝毛石（土黄 / 棕黄 / 灰褐块面）+ 浅米灰水泥勾缝；
+ * 环面超椭圆 Voronoi（p=3 → 圆角方块毛石）+ 轻微周期性坐标扭曲，四面无缝循环；
+ * 同时生成颜色贴图与凹凸高度贴图。 */
+let __rubblePair = null;
+function __getRubblePair(size = 1024) {
+  if (__rubblePair) return __rubblePair;
+  const s = size, mask = s - 1;
+  const cMap = document.createElement('canvas'); cMap.width = cMap.height = s;
+  const cBump = document.createElement('canvas'); cBump.width = cBump.height = s;
+  const gm = cMap.getContext('2d'), gb = cBump.getContext('2d');
+  const imgM = gm.createImageData(s, s), imgB = gb.createImageData(s, s);
+  const dm = imgM.data, db = imgB.data;
+  const rand = mulberry32(20261225);
+  const TAU = Math.PI * 2;
+  // 周期性平滑值噪声场（用于石块 / 砂浆的自然斑驳与粗面，避免规则条纹）
+  const noiseField = (cells, seed) => {
+    const nr = mulberry32(seed), n = cells;
+    const g = new Float32Array(n * n);
+    for (let i = 0; i < g.length; i++) g[i] = nr() * 2 - 1;
+    const out = new Float32Array(s * s);
+    for (let y = 0; y < s; y++) {
+      const fy = (y + 0.5) / s * n, iy = Math.floor(fy), ty0 = fy - iy, ty = ty0 * ty0 * (3 - 2 * ty0);
+      const y0 = iy % n, y1 = (iy + 1) % n;
+      for (let x = 0; x < s; x++) {
+        const fx = (x + 0.5) / s * n, ix = Math.floor(fx), tx0 = fx - ix, tx = tx0 * tx0 * (3 - 2 * tx0);
+        const x0 = ix % n, x1 = (ix + 1) % n;
+        const a = g[y0 * n + x0], b = g[y0 * n + x1], c = g[y1 * n + x0], d = g[y1 * n + x1];
+        const top = a + (b - a) * tx, bot = c + (d - c) * tx;
+        out[y * s + x] = top + (bot - top) * ty;
+      }
+    }
+    return out;
+  };
+  const NF1 = noiseField(16, 4111);    // 大团块（≈38mm）
+  const NF2 = noiseField(46, 5222);    // 中斑驳（≈13mm）
+  const NF3 = noiseField(128, 6333);   // 细粗面（≈4.7mm）
+  // 取色自现场毛石照片：土黄、棕黄、赭石、灰褐，夹少量浅米黄与深褐
+  const palette = [
+    [184,152,110],[172,138,98],[194,164,120],[158,126,90],[144,114,82],
+    [186,156,114],[202,176,136],[166,142,112],[174,148,112],[136,110,82],
+    [188,160,118],[164,132,96],[184,156,120],[208,188,154],[170,150,122]
+  ];
+  const ROWS = 4;   // 每 0.6m 模数 4 皮（皮高约 150mm），上下皮 3 块 / 2 块错缝
+  const stones = [];
+  for (let r = 0; r < ROWS; r++) {
+    const n = (r % 2 === 0) ? 3 : 2;
+    const off = (r % 2 === 0) ? 0 : 0.24;
+    for (let i = 0; i < n; i++) {
+      let sx = ((i + 0.5 + off) / n + (rand() - 0.5) * 0.12) % 1;
+      let sy = (r + 0.5 + (rand() - 0.5) * 0.26) / ROWS;
+      if (sx < 0) sx += 1; if (sy < 0) sy += 1;
+      const col = palette[Math.floor(rand() * palette.length)];
+      stones.push({
+        x: sx, y: sy % 1,
+        r: col[0], g: col[1], b: col[2],
+        sz: 0.80 + rand() * 0.44,                 // 块径权重：大小块混砌
+        lum: 0.88 + rand() * 0.26,
+        gx: (rand() - 0.5) * 0.7, gy: (rand() - 0.5) * 0.7,
+        ox: Math.floor(rand() * s), oy: Math.floor(rand() * s),
+        rel: rand(), wash: 0.25 + rand() * 0.55
+      });
+    }
+  }
+  const JOINT = 0.029;      // 勾缝总宽 ≈ 0.029×600 ≈ 17mm
+  const EDGE_W = 0.018;     // 石块边缘倒角过渡带宽
+  const AY = 1.36;          // 纵向压扁 → 石块略宽于高
+  for (let y = 0; y < s; y++) {
+    const v = (y + 0.5) / s;
+    for (let x = 0; x < s; x++) {
+      const u = (x + 0.5) / s;
+      // 轻微周期性坐标扭曲 → 手砌毛石微微起伏的拼缝（保持块面棱角）
+      const wu = u + 0.020 * Math.sin(TAU * (v + 0.17)) + 0.010 * Math.sin(TAU * (2 * u + v) + 1.3) + 0.005 * Math.sin(TAU * (2 * v - u) + 0.4);
+      const wv = v + 0.024 * Math.sin(TAU * (u + 0.63)) + 0.011 * Math.sin(TAU * (u + 2 * v) + 2.1) + 0.006 * Math.sin(TAU * (u - 2 * v) + 0.9);
+      let d1 = 9, d2 = 9, i1 = 0, dx1 = 0, dy1 = 0;
+      for (let i = 0; i < stones.length; i++) {
+        const st = stones[i];
+        let dx = wu - st.x; dx -= Math.round(dx);
+        let dy = wv - st.y; dy -= Math.round(dy);
+        const ax = Math.abs(dx * st.sz), ay = Math.abs(dy * st.sz * AY);
+        // p=3 超椭圆距离：圆角矩形 / 方块状毛石，棱角分明
+        const dq = ax * ax + ay * ay;
+        if (dq < d1) { d2 = d1; d1 = dq; i1 = i; dx1 = dx; dy1 = dy; }
+        else if (dq < d2) { d2 = dq; }
+      }
+      const e = Math.sqrt(d2) - Math.sqrt(d1);
+      const hraw = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+      const hsh = hraw - Math.floor(hraw);
+      const pi = (y * s + x) * 4;
+      const pidx = y * s + x;
+      if (e < JOINT) {
+        // —— 勾缝：浅米灰水泥砂浆，自然斑驳 + 砂粒 + 靠石缘略暗的凹缝遮挡
+        const t = e / JOINT;                    // 0 = 缝中线，1 = 靠石缘
+        const och = 1 - 0.17 * t * t;
+        const mv = 0.6 * NF1[pidx] + 0.4 * NF2[pidx];
+        const grit = (hsh - 0.5) * 22;
+        let r = (202 + mv * 12 + grit) * och, g = (192 + mv * 12 + grit * 0.95) * och, b = (174 + mv * 11 + grit * 0.9) * och;
+        if (hsh > 0.972) { r *= 0.84; g *= 0.84; b *= 0.84; }              // 砂浆里的深色砂粒
+        else if (hsh < 0.03) { r = Math.min(255, r * 1.08); g = Math.min(255, g * 1.08); b = Math.min(255, b * 1.08); }
+        dm[pi] = Math.max(0, Math.min(255, r)) | 0;
+        dm[pi + 1] = Math.max(0, Math.min(255, g)) | 0;
+        dm[pi + 2] = Math.max(0, Math.min(255, b)) | 0;
+        dm[pi + 3] = 255;
+        const hb = 0.14 + 0.04 * (0.5 + 0.5 * mv) + 0.07 * (hsh - 0.5) + 0.10 * t;  // 低于石面
+        const bv = Math.max(0, Math.min(255, hb * 255)) | 0;
+        db[pi] = db[pi + 1] = db[pi + 2] = bv; db[pi + 3] = 255;
+      } else {
+        const st = stones[i1];
+        const tEdge = Math.min(1, (e - JOINT) / EDGE_W);
+        const bevel = tEdge * tEdge * (3 - 2 * tEdge);
+        // 每块石头采样噪声场时做整数环面偏移 → 各块纹理互不相同且无缝
+        const nidx = (((y + st.oy) & mask) * s) + ((x + st.ox) & mask);
+        const f1 = NF1[nidx], f2 = NF2[nidx], f3 = NF3[nidx];
+        // 块面内部：轻微斜向色差 + 多尺度天然斑驳 + 粗砂颗粒 / 气孔
+        const ld = Math.max(0.86, Math.min(1.14, 1 + (dx1 * st.gx + dy1 * st.gy) * 0.20));
+        const grit = hsh - 0.5;
+        let shade = (0.96 + 0.11 * f1 + 0.07 * f2 + 0.05 * f3 + grit * 0.08) * st.lum;
+        shade = Math.max(0.62, Math.min(1.32, shade));
+        if (hsh > 0.985) shade *= 0.78;             // 细小黑褐气孔
+        else if (hsh < 0.025) shade *= 1.12;        // 浅色矿粒
+        // 表面残留的浅色水泥浆 / 风化白斑（不规则团块）
+        const wv = f1 * 0.45 + f2 * 0.35 + f3 * 0.20;
+        const wam = st.wash * Math.max(0, Math.min(1, (wv + 0.05) / 0.6)) * 0.30;
+        let r = st.r * ld * shade, g = st.g * ld * shade, b = st.b * ld * shade;
+        r += (222 - r) * wam; g += (212 - g) * wam; b += (196 - b) * wam;
+        // 石缘倒角轻微压暗，带出块面凹凸
+        const ef = 0.87 + 0.13 * bevel;
+        r *= ef; g *= ef; b *= ef;
+        dm[pi] = Math.max(0, Math.min(255, r)) | 0;
+        dm[pi + 1] = Math.max(0, Math.min(255, g)) | 0;
+        dm[pi + 2] = Math.max(0, Math.min(255, b)) | 0;
+        dm[pi + 3] = 255;
+        // 凹凸高度：勾缝最低，石面鼓起并带天然凿面起伏和砂粒颗粒
+        const hs = 0.30 + bevel * (0.42 + 0.18 * st.rel + 0.10 * f1 + 0.06 * f2 + 0.05 * f3 + 0.08 * grit);
+        const bv = Math.max(0, Math.min(255, hs * 255)) | 0;
+        db[pi] = db[pi + 1] = db[pi + 2] = bv; db[pi + 3] = 255;
+      }
+    }
+  }
+  gm.putImageData(imgM, 0, 0);
+  gb.putImageData(imgB, 0, 0);
+  __rubblePair = { map: cMap, bump: cBump };
+  return __rubblePair;
+}
+function rubbleMapTex() {
+  const p = __getRubblePair();
+  const t = new THREE.CanvasTexture(p.map);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function rubbleBumpTex() {
+  const p = __getRubblePair();
+  const t = new THREE.CanvasTexture(p.bump);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
 function sinteredDraw(g, s) {
   // 米黄色热压岩板：哑光细腻、云雾流纹、无分缝
   const rand = mulberry32(20261224);
@@ -1975,7 +2135,6 @@ function updateTVPlayers(now) {
 }
 window.__tv = { players: TV_PLAYERS, buildState: buildTVState, update: updateTVPlayers, lyrics: { sunny: TV_LYRICS_SUNNY, wanfeng: TV_LYRICS_WANFENG } };
 const TEX = {
-  limestone: () => makeTex(512, limestoneDraw),   // 柱子：莱姆石
   sintered:  () => makeTex(512, sinteredDraw),    // 岛台：米黄热压岩板
   walnut:    () => makeTex(512, walnutDraw),      // 入户成品柜：黑胡桃木
   walnutStone: () => makeTex(512, walnutStoneDraw), // 厨房台面：黑胡桃岩板
@@ -2264,17 +2423,18 @@ const LIMESTONE_COL = [6523.3, 3221.8, 6799.7, 3538.4];     // 客厅独立柱�
 columns.forEach(c => B(c[0], c[1], c[2], c[3], COL_H, matCol, 0));
 wallColumns.forEach(c => solidWall(c[0], c[2], c[1], c[3])); // 与墙体同材质同高（含压顶），视觉上并入墙体
 
-// 客厅独立柱 —— 四面 + 顶面全部莱姆石（0.6m 模数：600×300 错缝石板）
+// 客厅独立柱 —— 四面 + 顶面满贴毛石（参考现场实拍：黄褐不规则毛石 + 浅米灰勾缝，0.6m 模数无缝循环）
 {
   const c = LIMESTONE_COL;
   const w = (c[2] - c[0]) * S, d = (c[3] - c[1]) * S, MOD = 0.6;
-  const limMat = (rx, ry) => {
-    const t = TEX.limestone(); t.repeat.set(rx, ry);
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.72, metalness: 0.0, bumpMap: t, bumpScale: 0.012 });
+  const rubbleMat = (rx, ry) => {
+    const t = rubbleMapTex(); t.repeat.set(rx, ry);
+    const bt = rubbleBumpTex(); bt.repeat.set(rx, ry);
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.93, metalness: 0.0, bumpMap: bt, bumpScale: 0.045 });
   };
-  const mx = limMat(d / MOD, COL_H / MOD);                 // ±X 面（宽 = 进深 d）
-  const mz = limMat(w / MOD, COL_H / MOD);                 // ±Z 面（宽 = 开间 w）
-  const mt = limMat(w / MOD, d / MOD);                     // 顶面
+  const mx = rubbleMat(d / MOD, COL_H / MOD);              // ±X 面（宽 = 进深 d）
+  const mz = rubbleMat(w / MOD, COL_H / MOD);              // ±Z 面（宽 = 开间 w）
+  const mt = rubbleMat(w / MOD, d / MOD);                  // 顶面
   const colMesh = new THREE.Mesh(new THREE.BoxGeometry(w, COL_H, d), [mx, mx, mt, mt, mz, mz]);
   colMesh.position.set(X((c[0] + c[2]) / 2), COL_H / 2, Z((c[1] + c[3]) / 2));
   colMesh.castShadow = true; colMesh.receiveShadow = true;
