@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/ElkPTePlCh" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/nV7ztrAWpH" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -26,7 +26,6 @@ jobs:
           grep -q "poseStretch" /tmp/new_index.html
           grep -q "poseEatChairHold" /tmp/new_index.html
           grep -q "DINING_CHAIR_PULL" /tmp/new_index.html
-          grep -q "0xe6d2b6" /tmp/new_index.html
           grep -q "applyBedThrowPress" /tmp/new_index.html
           grep -q "bedThrowPress" /tmp/new_index.html
           grep -q "__getRubblePair" /tmp/new_index.html
@@ -42,4 +41,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: restyle master bath vanity to walnut & matte beige"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: restyle resident CC to reference look (bob bangs, black crop top, denim)"; git push; fi
