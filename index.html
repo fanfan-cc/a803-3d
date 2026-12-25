@@ -3382,7 +3382,7 @@ function addRealToilet(cx, cy, rotY) {
     }
   }
 }
-/* ================= 干区（洗手台 · 参考实拍重做：红胡桃抽屉柜 + 白色石英石一体台盆 + 亚光金龙头，不带镜子） ================= */
+/* ================= 干区（洗手台 · 红胡桃抽屉柜 + 米色哑光一体台盆 + 亚光金龙头，不带镜子） ================= */
 {
   // —— 材质：红胡桃木（竖纹抽面 / 横纹柜身）+ 白色石英石（爵士白微纹）+ 亚光金
   const WAL = TEX.vanityWalnut();
@@ -3399,10 +3399,10 @@ function addRealToilet(cx, cy, rotY) {
   const walGroove = M(0x2b180f, { r: 0.86 });                                   // 抽面内圈细凹槽
   const matGold = new THREE.MeshStandardMaterial({ color: 0xc7a263, roughness: 0.40, metalness: 0.86 }); // 亚光金（龙头 / 拉手）
   const matGoldDk = new THREE.MeshStandardMaterial({ color: 0x9f7f4b, roughness: 0.5, metalness: 0.8 });
-  const matStoneSolid = new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.34, metalness: 0.02 }); // 台面侧面 / 厚度面
+  const matStoneSolid = new THREE.MeshStandardMaterial({ color: 0xd7c3a4, roughness: 0.88, metalness: 0.0 }); // 台面侧面 / 厚度面（米色哑光）
   const MTEX = TEX.vanityMarble();
-  const matMarbleTop = new THREE.MeshStandardMaterial({ map: MTEX, roughness: 0.26, metalness: 0.03, side: THREE.DoubleSide }); // 台面顶面（爵士白纹理）
-  const matBasin = new THREE.MeshStandardMaterial({ color: 0xf4f1ec, roughness: 0.22, metalness: 0.02, side: THREE.DoubleSide }); // 一体盆内腔
+  const matMarbleTop = new THREE.MeshStandardMaterial({ map: MTEX, color: 0xe6d2b6, roughness: 0.90, metalness: 0.0, side: THREE.DoubleSide }); // 台面顶面（米色哑光，保留极淡石纹）
+  const matBasin = new THREE.MeshStandardMaterial({ color: 0xd8c5a7, roughness: 0.84, metalness: 0.0, side: THREE.DoubleSide }); // 一体盆内腔（同台面米色哑光）
 
   // —— 1) 红胡桃浴室柜（x 4912 → 5206.7 靠东墙，y 2765 → 3488.2，正面朝西；柜顶 0.825，台面 0.870）
   const cX0 = 4912.0, cX1 = 5206.7, cY0 = 2765.0, cY1 = 3488.2, cTop = 0.825;
@@ -3442,7 +3442,7 @@ function addRealToilet(cx, cy, rotY) {
   drawerFront(3242, 3480, 0.340, 0.575);
   drawerFront(3242, 3480, 0.115, 0.330);
 
-  // —— 2) 台面：白色石英石（45mm 厚，顶 0.870）+ 一体式台盆开孔
+  // —— 2) 台面：米色哑光石质台面（45mm 厚，顶 0.870）+ 一体式台盆开孔
   const tX0 = 4900, tX1 = 5206.7, tY0 = 2762, tY1 = 3488.2;
   const bX0 = 4942, bX1 = 5128, bY0 = 2848, bY1 = 3345, bR = 30;              // 台盆开孔（0.985 × 0.369m）
   const bCx = (bX0 + bX1) / 2, bCy = (bY0 + bY1) / 2;
@@ -3485,7 +3485,7 @@ function addRealToilet(cx, cy, rotY) {
     topSurf.receiveShadow = true; scene.add(topSurf);
   }
 
-  // —— 3) 一体式台盆内腔（缓坡圆弧过渡的白色石盆，长圆角矩形，深 10.5cm）
+  // —— 3) 一体式台盆内腔（缓坡圆弧过渡的米色哑光石盆，长圆角矩形，深 10.5cm）
   {
     const rimY = 0.869, depth = 0.105;
     const basePts = rrShape(bX0, bY0, bX1, bY1, bR).getSpacedPoints(112);     // 113 点（首尾重合）
