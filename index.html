@@ -3196,22 +3196,178 @@ function addRealToilet(cx, cy, rotY) {
   B(2580, 3690, 2620, 3712, 0.02, matFrame, 1.03);
   // 马桶（靠南墙、面朝北，位于东侧下方；与次卫同款真实连体陶瓷坐便器）
   addRealToilet(3364, 4669.1, Math.PI);
-  // 浴室柜（横放：靠北墙右侧，面朝南，对应矩形框位置）
-  B(3230.1, 3674.1, 3653.8, 3906, 0.80, M(0xe9e4db, { r: 0.8 }), 0.02);
-  B(3222.1, 3674.1, 3653.8, 3914, 0.045, matWhite, 0.82);
-  B(3338, 3740, 3544, 3864, 0.075, M(0xffffff, { r: 0.35 }), 0.83);     // 台盆
-  CYL(3441, 3716, 12, 0.24, matFrame, 0.865, 14);                       // 龙头
-  // 柜门双开门板 + 黄铜圆拉手 + 底部踢脚阴影
+  // —— 浴室柜（红胡桃抽屉柜 + 米色哑光一体台盆 + 亚光金龙头）：与干区洗手台同款，尺寸保持原位大小（宽 0.84m × 深 0.46m，台面高 0.865）
   {
-    const doorMat = M(0xf2ede4, { r: 0.72 });
-    B(3238, 3906, 3438, 3910, 0.665, doorMat, 0.105);                   // 左门
-    B(3446, 3906, 3646, 3910, 0.665, doorMat, 0.105);                   // 右门
-    B(3230.1, 3906, 3653.8, 3909.5, 0.06, M(0xb7ad9e, { r: 0.85 }), 0.02); // 踢脚阴影
-    const brass = M(0xb08a55, { r: 0.34, m: 0.68 });
-    for (const kx of [3420, 3464]) {
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10), brass);
-      knob.position.set(X(kx), 0.67, Z(3910) + 0.008); knob.castShadow = true; scene.add(knob);
-      B(kx - 9, 3909.5, kx + 9, 3911.5, 0.034, brass, 0.653);          // 拉手底座
+    const cX0 = 3230.1, cX1 = 3653.8, cY0 = 3674.1, cY1 = 3906.0;
+    const TOP = 0.865;                                               // 原台面顶面高度
+    // 材质（与干区洗手台一致）：红胡桃木（竖纹抽面 / 横纹柜身）+ 米色哑光一体台盆 + 亚光金
+    const WAL = TEX.vanityWalnut();
+    const wMat = (o = {}) => {
+      const t = WAL.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      if (o.rot) { t.center.set(0.5, 0.5); t.rotation = o.rot; }
+      if (o.rx || o.ry) t.repeat.set(o.rx || 1, o.ry || 1);
+      return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: o.bump ?? 0.0032, color: o.col ?? 0xffffff, roughness: o.r ?? 0.5, metalness: 0.02 });
+    };
+    const walBody  = wMat({ r: 0.58, col: 0xf3e6d8 });                           // 柜身（横纹）
+    const walFace  = wMat({ r: 0.44, rot: Math.PI / 2, col: 0xf7ece0 });         // 抽面（竖纹，漆面更润）
+    const walDark  = M(0x2a180f, { r: 0.85 });                                   // 踢脚 / 柜内暗面
+    const walShadow = M(0x1d110b, { r: 0.92 });                                  // 抽面缝影
+    const walGroove = M(0x2b180f, { r: 0.86 });                                  // 抽面内圈细凹槽
+    const matGold = new THREE.MeshStandardMaterial({ color: 0xc7a263, roughness: 0.40, metalness: 0.86 }); // 亚光金（龙头 / 拉手）
+    const matGoldDk = new THREE.MeshStandardMaterial({ color: 0x9f7f4b, roughness: 0.5, metalness: 0.8 });
+    const matStoneSolid = new THREE.MeshStandardMaterial({ color: 0xd7c3a4, roughness: 0.88, metalness: 0.0 }); // 台面厚度面（米色哑光）
+    const MTEX = TEX.vanityMarble();
+    const matMarbleTop = new THREE.MeshStandardMaterial({ map: MTEX, color: 0xe6d2b6, roughness: 0.90, metalness: 0.0, side: THREE.DoubleSide }); // 台面顶面（米色哑光，极淡石纹）
+    const matBasin = new THREE.MeshStandardMaterial({ color: 0xd8c5a7, roughness: 0.84, metalness: 0.0, side: THREE.DoubleSide }); // 一体盆内腔
+
+    // —— 1) 红胡桃浴室柜（x 3230.1 → 3653.8，y 3674.1 → 3906，靠北墙、正面朝南 +Y）
+    B(3258, 3688, 3626, 3874, 0.085, walDark, 0.02);                           // 内退深色踢脚
+    B(cX0, cY0, cX1, cY1, 0.66, walBody, 0.10);                                // 柜体 0.10 → 0.760
+    B(3234, cY1, 3650, cY1 + 2.4, 0.010, walShadow, 0.810);                    // 顶缝暗底
+    B(3234, cY1, 3650, cY1 + 2.4, 0.014, walShadow, 0.1005);                   // 底缝暗底
+    B(3471, cY1, 3485, cY1 + 3.8, 0.70, walShadow, 0.108);                     // 两列抽柜之间暗缝
+    // 单块抽屉面：竖纹红胡桃板 + 内圈细凹槽 + 郁金香形亚光金圆钮
+    const fTh = 4.0, faceY = cY1 + fTh;
+    const knobAt = (cxPlan, v) => {
+      const zFace = Z(faceY);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.004, 18), matGold);
+      base.rotation.x = Math.PI / 2; base.position.set(X(cxPlan), v, zFace + 0.002); scene.add(base);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0085, 0.024, 14), matGold);
+      stem.rotation.x = Math.PI / 2; stem.position.set(X(cxPlan), v, Z(faceY + 6.5)); stem.castShadow = true; scene.add(stem);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.0195, 20, 14), matGold);
+      head.scale.set(1, 1, 0.72); head.position.set(X(cxPlan), v, Z(faceY + 15.0)); head.castShadow = true; scene.add(head);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 12, 8), matGold);
+      tip.position.set(X(cxPlan), v, Z(faceY + 19.5)); scene.add(tip);
+    };
+    const drawerFront = (a0, a1, v0, v1) => {
+      B(a0, cY1, a1, faceY, v1 - v0, walFace, v0);
+      const gy = 13, gw = 2.0, gv = 0.030, ghH = 0.0032;                       // 内圈凹槽：离边 ~2.6cm，宽 ~4mm
+      const gr0 = faceY - 0.4, gr1 = faceY + 0.3;
+      B(a0 + gy, gr0, a0 + gy + gw, gr1, (v1 - v0) - 2 * gv, walGroove, v0 + gv);
+      B(a1 - gy - gw, gr0, a1 - gy, gr1, (v1 - v0) - 2 * gv, walGroove, v0 + gv);
+      B(a0 + gy + gw, gr0, a1 - gy - gw, gr1, ghH, walGroove, v0 + gv);
+      B(a0 + gy + gw, gr0, a1 - gy - gw, gr1, ghH, walGroove, v1 - gv - ghH);
+      knobAt((a0 + a1) / 2, (v0 + v1) / 2);
+    };
+    // 左列宽抽柜（0.47m，两抽） + 右列窄抽柜（0.33m，三抽），与干区同款布局
+    drawerFront(3234, 3470, 0.530, 0.810);
+    drawerFront(3234, 3470, 0.115, 0.520);
+    drawerFront(3486, 3650, 0.585, 0.810);
+    drawerFront(3486, 3650, 0.340, 0.575);
+    drawerFront(3486, 3650, 0.115, 0.330);
+
+    // —— 2) 台面：米色哑光石质台面（45mm 厚，顶 0.865，范围保持原尺寸）+ 一体式台盆开孔
+    const tX0 = 3222.1, tX1 = 3653.8, tY0 = 3674.1, tY1 = 3914.0;
+    const bX0 = 3338, bX1 = 3544, bY0 = 3740, bY1 = 3864, bR = 24;             // 台盆开孔沿用原台盆大小（0.408 × 0.246m）
+    const bCx = (bX0 + bX1) / 2, bCy = (bY0 + bY1) / 2;
+    const rrShape = (x0, y0, x1, y1, r) => {
+      const s = new THREE.Shape();
+      s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0); s.quadraticCurveTo(x1, y0, x1, y0 + r);
+      s.lineTo(x1, y1 - r); s.quadraticCurveTo(x1, y1, x1 - r, y1);
+      s.lineTo(x0 + r, y1); s.quadraticCurveTo(x0, y1, x0, y1 - r);
+      s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+      return s;
+    };
+    const rrHole = (x0, y0, x1, y1, r) => {
+      const p = new THREE.Path();
+      p.moveTo(x1 - r, y0); p.lineTo(x0 + r, y0); p.quadraticCurveTo(x0, y0, x0, y0 + r);
+      p.lineTo(x0, y1 - r); p.quadraticCurveTo(x0, y1, x0 + r, y1);
+      p.lineTo(x1 - r, y1); p.quadraticCurveTo(x1, y1, x1, y1 - r);
+      p.lineTo(x1, y0 + r); p.quadraticCurveTo(x1, y0, x1 - r, y0);
+      return p;
+    };
+    const slabShape = new THREE.Shape();
+    slabShape.moveTo(tX0, tY0); slabShape.lineTo(tX1, tY0); slabShape.lineTo(tX1, tY1); slabShape.lineTo(tX0, tY1); slabShape.closePath();
+    slabShape.holes.push(rrHole(bX0, bY0, bX1, bY1, bR));
+    {
+      const thickPt = 0.045 / S;
+      const sg = new THREE.ExtrudeGeometry(slabShape, { depth: thickPt, bevelEnabled: false, curveSegments: 20 });
+      sg.rotateX(Math.PI / 2);
+      const slab = new THREE.Mesh(sg, matStoneSolid);
+      slab.scale.set(S, S, S); slab.position.set(X(0), TOP, Z(0));
+      slab.castShadow = true; slab.receiveShadow = true; scene.add(slab);
+      const tg = new THREE.ShapeGeometry(slabShape, 20);
+      tg.rotateX(Math.PI / 2);
+      const uvA = tg.attributes.uv, posA = tg.attributes.position;
+      for (let i = 0; i < uvA.count; i++) {
+        uvA.setXY(i, (posA.getX(i) - tX0) / (tX1 - tX0), (posA.getZ(i) - tY0) / (tY1 - tY0));
+      }
+      uvA.needsUpdate = true; tg.computeVertexNormals();
+      const topSurf = new THREE.Mesh(tg, matMarbleTop);
+      topSurf.scale.set(S, 1, S); topSurf.position.set(X(0), TOP + 0.0006, Z(0));
+      topSurf.receiveShadow = true; scene.add(topSurf);
+    }
+
+    // —— 3) 一体式台盆内腔（缓坡圆弧过渡的米色哑光石盆，沿用原盆口大小，深 9.5cm）
+    {
+      const rimY = TOP - 0.001, depth = 0.095;
+      const basePts = rrShape(bX0, bY0, bX1, bY1, bR).getSpacedPoints(112);
+      const nP = 112, ts = [0, 0.07, 0.19, 0.35, 0.53, 0.71, 0.87, 1.0];
+      const insX = 26, insY = 22;
+      const halfX = (bX1 - bX0) / 2, halfY = (bY1 - bY0) / 2;
+      const verts = [], idx = [];
+      for (let r = 0; r < ts.length; r++) {
+        const t = ts[r], e = Math.pow(t, 0.78);
+        const sx = 1 - (insX / halfX) * e, sy = 1 - (insY / halfY) * e, yy = rimY - depth * t;
+        for (let i = 0; i < nP; i++) {
+          const p = basePts[i];
+          verts.push(X(bCx + (p.x - bCx) * sx), yy, Z(bCy + (p.y - bCy) * sy));
+        }
+      }
+      for (let r = 0; r < ts.length - 1; r++) {
+        for (let i = 0; i < nP; i++) {
+          const a = r * nP + i, b = r * nP + (i + 1) % nP, c = a + nP, d = b + nP;
+          idx.push(a, c, b, b, c, d);
+        }
+      }
+      const ci = verts.length / 3; verts.push(X(bCx), rimY - depth, Z(bCy));
+      const lr = (ts.length - 1) * nP;
+      for (let i = 0; i < nP; i++) idx.push(lr + i, ci, lr + (i + 1) % nP);
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      bg.setIndex(idx); bg.computeVertexNormals();
+      const bowl = new THREE.Mesh(bg, matBasin);
+      bowl.receiveShadow = true; scene.add(bowl);
+      // 盆底落水口（细金圈 + 石色盖片）
+      const floorY = rimY - depth;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0185, 0.0026, 8, 28), matGoldDk);
+      ring.rotation.x = Math.PI / 2; ring.position.set(X(bCx), floorY + 0.0026, Z(bCy)); scene.add(ring);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0170, 0.0170, 0.003, 26), matStoneSolid);
+      cap.position.set(X(bCx), floorY + 0.0022, Z(bCy)); scene.add(cap);
+    }
+
+    // —— 4) 亚光金龙头（与干区同款：圆角方形立柱 + 平直宽嘴 + 柱顶圆球旋钮，出水口朝 +Y 台盆）
+    {
+      const fx = bCx, fy = 3708;
+      const extrudeUp = (shape, hM, baseY, mat) => {
+        const g = new THREE.ExtrudeGeometry(shape, { depth: hM, bevelEnabled: false, curveSegments: 14 });
+        g.rotateX(Math.PI / 2);
+        const m = new THREE.Mesh(g, mat);
+        m.scale.set(S, 1, S); m.position.set(X(0), baseY + hM, Z(0));
+        m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+      };
+      const baseY = TOP + 0.0006;
+      extrudeUp(rrShape(fx - 15, fy - 15, fx + 15, fy + 15, 5), 0.0035, baseY, matGold);           // 底座薄垫片
+      extrudeUp(rrShape(fx - 12, fy - 12, fx + 12, fy + 12, 6.5), 0.160, baseY + 0.0024, matGold); // 圆角方柱（顶 1.028）
+      const postTop = baseY + 0.0024 + 0.160;
+      // 平直宽嘴（从柱顶向 +Y 伸出，尖端悬在台盆上方）
+      {
+        const sp = new THREE.ExtrudeGeometry(rrShape(fx - 15, fy - 2, fx + 15, fy + 80, 7), { depth: 0.014, bevelEnabled: false, curveSegments: 12 });
+        sp.rotateX(Math.PI / 2);
+        const m = new THREE.Mesh(sp, matGold);
+        m.scale.set(S, 1, S); m.position.set(X(0), postTop + 0.007, Z(0));
+        m.castShadow = true; scene.add(m);
+        B(fx - 9, fy + 64, fx + 9, fy + 78, 0.004, matGoldDk, postTop - 0.011);                    // 出水口起泡器
+      }
+      // 柱顶圆球旋钮（细颈 + 圆球 + 顶帽）
+      {
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0085, 0.016, 16), matGold);
+        st.position.set(X(fx), postTop + 0.008, Z(fy)); st.castShadow = true; scene.add(st);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0205, 22, 16), matGold);
+        ball.scale.set(1, 0.84, 1); ball.position.set(X(fx), postTop + 0.030, Z(fy)); ball.castShadow = true; scene.add(ball);
+        const capK = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0105, 0.006, 16), matGold);
+        capK.position.set(X(fx), postTop + 0.049, Z(fy)); scene.add(capK);
+      }
     }
   }
 }
