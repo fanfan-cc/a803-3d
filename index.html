@@ -4843,9 +4843,10 @@ const KIT_FX = { fridgeDoor: null, ovenDoor: null, dishDoor: null, flame: null }
     // 盆底不锈钢下水口（居中）
     CYL(6015, 6520, 27, 0.004, SSF, 0.682, 24);
     CYL(6015, 6520, 9, 0.006, M(0x2b2e31, { r: 0.5, m: 0.3 }), 0.684, 16);
-    // 不锈钢龙头（水槽后沿居中）：立管 + 鹅颈弯管
-    CYL(6015, 6654, 12, 0.27, SSF, 0.91, 16);
-    const spout = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 10, 24, Math.PI), SSF);
+    // 哑光金龙头（水槽后沿居中，与岛台水龙头同款材质）：立管 + 鹅颈弯管
+    const faucetGold = new THREE.MeshStandardMaterial({ color: 0xcaa96c, roughness: 0.55, metalness: 0.5 }); // 哑光金
+    CYL(6015, 6654, 12, 0.27, faucetGold, 0.91, 16);
+    const spout = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 10, 24, Math.PI), faucetGold);
     spout.position.set(X(6015), 1.18, Z(6654) - 0.085); spout.rotation.y = Math.PI / 2;
     spout.castShadow = true; scene.add(spout);
   }
