@@ -11475,11 +11475,11 @@ window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist; 
    10e. 猫咪「哆哆」：蓝重点色白猫（参照用户照片：白身、额头/口鼻灰蓝面罩、
         蓝眼、粉鼻、白爪），在屋里随机散步、偶尔趴地板、偶尔跳上主卧床/次卧床/客厅沙发
    ============================================================ */
-const CAT_SCALE = 1.10;
+const CAT_SCALE = 0.80;   // 真实家猫比例（相对缩小的屋主，站高约 0.30m、背高约 0.24m）
 const CAT_PAL = {
   fur: 0xf6f0e5, furHi: 0xfcf8f0,
-  blue: 0x7d8da1, blueDk: 0x5d6d81,
-  earPink: 0xefbfc5, nosePink: 0xe68f9c
+  blue: 0x8796a6, blueDk: 0x6d7c8e,
+  earPink: 0xdcaeb3, nosePink: 0xd9989c
 };
 
 /* ---------- 程序化贴图（毛纹 / 重点色面罩 / 蓝眼 / 嘴线） ---------- */
@@ -11511,9 +11511,9 @@ const CAT_HEAD_TEX = makeSimTex(1024, 512, (g, W, H) => {
   }
   // 头顶整圈灰蓝渐层（越靠头顶越深，向下自然化开）
   const cap = g.createLinearGradient(0, 0, 0, 176);
-  cap.addColorStop(0, 'rgba(105,120,139,0.97)');
-  cap.addColorStop(0.50, 'rgba(122,137,155,0.88)');
-  cap.addColorStop(1, 'rgba(140,152,168,0)');
+  cap.addColorStop(0, 'rgba(128,140,154,0.93)');
+  cap.addColorStop(0.50, 'rgba(140,151,164,0.80)');
+  cap.addColorStop(1, 'rgba(154,163,174,0)');
   g.fillStyle = cap; g.fillRect(0, 0, W, 176);
   // 正脸额头 + 鼻梁重点色
   const blob = (cx, cy, rx, ry, stops) => {
@@ -11523,10 +11523,10 @@ const CAT_HEAD_TEX = makeSimTex(1024, 512, (g, W, H) => {
     g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill(); g.restore();
   };
   const fx = 256;
-  blob(fx, 88, 190, 152, [[0, 'rgba(112,127,145,0.97)'], [0.60, 'rgba(124,139,157,0.86)'], [1, 'rgba(140,153,168,0)']]);
-  blob(fx - 68, 200, 68, 58, [[0, 'rgba(128,142,159,0.66)'], [0.65, 'rgba(134,147,163,0.42)'], [1, 'rgba(145,156,170,0)']]);
-  blob(fx + 68, 200, 68, 58, [[0, 'rgba(128,142,159,0.66)'], [0.65, 'rgba(134,147,163,0.42)'], [1, 'rgba(145,156,170,0)']]);
-  blob(fx, 222, 44, 98, [[0, 'rgba(100,115,134,0.95)'], [0.58, 'rgba(110,125,143,0.82)'], [1, 'rgba(132,145,161,0)']]);
+  blob(fx, 88, 190, 152, [[0, 'rgba(134,145,158,0.90)'], [0.60, 'rgba(142,152,164,0.74)'], [1, 'rgba(150,159,170,0)']]);
+  blob(fx - 68, 200, 68, 58, [[0, 'rgba(146,156,168,0.52)'], [0.65, 'rgba(150,159,171,0.32)'], [1, 'rgba(158,167,178,0)']]);
+  blob(fx + 68, 200, 68, 58, [[0, 'rgba(146,156,168,0.52)'], [0.65, 'rgba(150,159,171,0.32)'], [1, 'rgba(158,167,178,0)']]);
+  blob(fx, 222, 44, 98, [[0, 'rgba(130,142,156,0.88)'], [0.58, 'rgba(138,149,162,0.70)'], [1, 'rgba(150,160,172,0)']]);
   blob(fx, 294, 30, 36, [[0, 'rgba(163,148,142,0.46)'], [1, 'rgba(160,150,145,0)']]);
   // 两颊极淡暖粉（自然气色）
   blob(fx - 110, 272, 48, 30, [[0, 'rgba(232,177,172,0.22)'], [1, 'rgba(232,177,172,0)']]);
@@ -11542,12 +11542,12 @@ const CAT_HEAD_TEX = makeSimTex(1024, 512, (g, W, H) => {
     }
     const l = pts[pts.length - 1]; g.lineTo(l[0], l[1]); g.stroke();
   };
-  stripe([[fx - 132, 150], [fx - 114, 96], [fx - 90, 130]], 9, 0.30);
-  stripe([[fx + 132, 150], [fx + 114, 96], [fx + 90, 130]], 9, 0.30);
-  stripe([[fx - 78, 140], [fx - 58, 72], [fx - 36, 136]], 10, 0.36);
-  stripe([[fx + 78, 140], [fx + 58, 72], [fx + 36, 136]], 10, 0.36);
-  stripe([[fx - 28, 118], [fx, 34], [fx + 28, 118]], 11, 0.38);
-  stripe([[fx - 5, 44], [fx, 86], [fx + 5, 44]], 7, 0.22);
+  stripe([[fx - 132, 150], [fx - 114, 96], [fx - 90, 130]], 8, 0.20);
+  stripe([[fx + 132, 150], [fx + 114, 96], [fx + 90, 130]], 8, 0.20);
+  stripe([[fx - 78, 140], [fx - 58, 72], [fx - 36, 136]], 9, 0.25);
+  stripe([[fx + 78, 140], [fx + 58, 72], [fx + 36, 136]], 9, 0.25);
+  stripe([[fx - 28, 118], [fx, 34], [fx + 28, 118]], 9, 0.27);
+  stripe([[fx - 5, 44], [fx, 86], [fx + 5, 44]], 6, 0.15);
   // 鼻梁中心一点柔和高光
   blob(fx, 196, 14, 62, [[0, 'rgba(210,218,228,0.26)'], [1, 'rgba(210,218,228,0)']]);
 });
@@ -11557,7 +11557,7 @@ const CAT_IRIS_TEX = makeSimTex(256, 256, (g, W, H) => {
   const cx = 128, cy = 128, R = 116;
   g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
   const rg = g.createRadialGradient(cx, cy - 6, 8, cx, cy, R);
-  rg.addColorStop(0, '#a6dfff'); rg.addColorStop(0.32, '#6bbcf6'); rg.addColorStop(0.66, '#3f86de'); rg.addColorStop(0.88, '#2857a8'); rg.addColorStop(1, '#12294f');
+  rg.addColorStop(0, '#8fb7d6'); rg.addColorStop(0.34, '#5c8db5'); rg.addColorStop(0.68, '#3a6288'); rg.addColorStop(0.90, '#254666'); rg.addColorStop(1, '#132a42');
   g.fillStyle = rg; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 120; i++) {
     const a = i / 120 * Math.PI * 2 + 0.04 * Math.sin(i * 9.1);
@@ -11569,16 +11569,16 @@ const CAT_IRIS_TEX = makeSimTex(256, 256, (g, W, H) => {
   cg.addColorStop(0, 'rgba(196,240,255,0.62)'); cg.addColorStop(1, 'rgba(196,240,255,0)');
   g.fillStyle = cg; g.beginPath(); g.ellipse(cx, cy + 72, 64, 33, 0, 0, Math.PI * 2); g.fill();
   g.strokeStyle = 'rgba(10,24,52,0.92)'; g.lineWidth = 10; g.beginPath(); g.arc(cx, cy, R - 4, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = '#0b111c'; g.beginPath(); g.ellipse(cx, cy - 2, 30, 68, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = 'rgba(40,68,112,0.50)'; g.beginPath(); g.ellipse(cx, cy + 10, 16, 42, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.96)'; g.beginPath(); g.arc(cx - 36, cy - 42, 21, 0, Math.PI * 2); g.fill();
-  g.beginPath(); g.arc(cx + 34, cy + 34, 8, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#0c121b'; g.beginPath(); g.ellipse(cx, cy - 2, 24, 62, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(38,60,88,0.42)'; g.beginPath(); g.ellipse(cx, cy + 10, 13, 38, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.arc(cx - 38, cy - 44, 14, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(cx + 30, cy + 34, 5, 0, Math.PI * 2); g.fill();
   g.restore();
 });
 
 const CAT_MOUTH_TEX = makeSimTex(256, 128, (g, W, H) => {
   g.clearRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(82,64,58,0.88)'; g.lineWidth = 7; g.lineCap = 'round';
+  g.strokeStyle = 'rgba(74,58,54,0.80)'; g.lineWidth = 5; g.lineCap = 'round';
   g.beginPath(); g.moveTo(128, 6); g.lineTo(128, 50); g.stroke();
   g.beginPath(); g.moveTo(128, 50); g.quadraticCurveTo(110, 74, 80, 58); g.stroke();
   g.beginPath(); g.moveTo(128, 50); g.quadraticCurveTo(146, 74, 176, 58); g.stroke();
@@ -11599,7 +11599,7 @@ const catMatBlue   = catStdMat(CAT_PAL.blue,   { map: CAT_FUR_TEX, r: 0.90, ei: 
 const catMatBlueDk = catStdMat(CAT_PAL.blueDk, { map: CAT_FUR_TEX, r: 0.88, ei: 0.24 });
 const catMatEarPink = catStdMat(CAT_PAL.earPink, { r: 0.82, ei: 0.22 });
 const catMatNose   = catStdMat(CAT_PAL.nosePink, { r: 0.52, ei: 0.32 });
-const catMatEyeRim = catStdMat(0x241f1e, { r: 0.5, ei: 0.10 });
+const catMatEyeRim = catStdMat(0x2a2523, { r: 0.62, ei: 0.10 });
 const catMatHead   = new THREE.MeshStandardMaterial({
   map: CAT_HEAD_TEX, color: 0xffffff, roughness: 0.92, metalness: 0,
   emissive: 0xffffff, emissiveMap: CAT_HEAD_TEX, emissiveIntensity: 0.17
@@ -11620,6 +11620,32 @@ function catSph(parent, mat, sx, sy, sz, x, y, z, seg = 24) {
   m.scale.set(sx, sy, sz); m.position.set(x, y, z);
   m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
 }
+/* 单网格平滑躯干：沿前后方向做半径轮廓（胸深、腰收、臀圆），避免多个椭球拼接出现接缝 */
+function catProf(knots) {
+  return (u) => {
+    if (u <= knots[0][0]) return knots[0][1];
+    for (let i = 1; i < knots.length; i++) {
+      if (u <= knots[i][0]) {
+        const a = knots[i - 1], b = knots[i];
+        let t = (u - a[0]) / (b[0] - a[0]); t = t * t * (3 - 2 * t);
+        return a[1] + (b[1] - a[1]) * t;
+      }
+    }
+    return knots[knots.length - 1][1];
+  };
+}
+function catBodyMesh(parent, mat, halfLen, rx, ry, yc, shape, zc = 0) {
+  const g = new THREE.SphereGeometry(1, 36, 24);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getZ(i), f = shape(u);
+    pos.setX(i, pos.getX(i) * rx * f);
+    pos.setY(i, pos.getY(i) * ry * f + yc);
+    pos.setZ(i, u * halfLen + zc);
+  }
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+}
 function catMakeEarGeo(sc = 1) {
   const s = new THREE.Shape();
   s.moveTo(-0.058 * sc, 0);
@@ -11630,7 +11656,7 @@ function catMakeEarGeo(sc = 1) {
   const g = new THREE.ExtrudeGeometry(s, { depth: 0.016 * sc, bevelEnabled: true, bevelSize: 0.006 * sc, bevelThickness: 0.006 * sc, bevelSegments: 3, curveSegments: 12 });
   g.translate(0, 0, -0.011 * sc); g.computeVertexNormals(); return g;
 }
-function catMakeNoseGeo() {
+function catMakeNoseGeo(sc = 1) {
   const s = new THREE.Shape();
   s.moveTo(-0.020, 0.012); s.quadraticCurveTo(0, 0.018, 0.020, 0.012);
   s.quadraticCurveTo(0.024, 0.004, 0.014, -0.006);
@@ -11638,7 +11664,7 @@ function catMakeNoseGeo() {
   s.quadraticCurveTo(-0.004, -0.014, -0.014, -0.006);
   s.quadraticCurveTo(-0.024, 0.004, -0.020, 0.012);
   const g = new THREE.ExtrudeGeometry(s, { depth: 0.010, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 3, curveSegments: 8 });
-  g.translate(0, 0, -0.004); g.computeVertexNormals(); return g;
+  g.translate(0, 0, -0.004); if (sc !== 1) g.scale(sc, sc, sc); g.computeVertexNormals(); return g;
 }
 function catWhisker(parent, ox, oy, oz, dx, dy, dz, len, r = 0.0017) {
   const dir = new THREE.Vector3(dx, dy, dz).normalize();
@@ -11689,109 +11715,104 @@ function buildCatMao() {
   root.scale.setScalar(CAT_SCALE);
   const rig = new THREE.Group(); root.add(rig);
 
-  /* —— 站/走姿态躯干 —— */
+  /* —— 站/走姿态躯干（真实家猫比例：身细长、胸深适中、肩背流畅） —— */
   const standBody = new THREE.Group(); rig.add(standBody);
-  catSph(standBody, catMatFur, 0.090, 0.098, 0.190, 0, 0.268, -0.005, 28);
-  catSph(standBody, catMatFur, 0.097, 0.099, 0.112, 0, 0.270, -0.120, 26);
-  catSph(standBody, catMatFur, 0.093, 0.101, 0.106, 0, 0.285, 0.100, 26);
-  catSph(standBody, catMatFurHi, 0.084, 0.070, 0.068, 0, 0.342, 0.150, 24);
-  catSph(standBody, catMatFurHi, 0.063, 0.066, 0.050, 0, 0.300, 0.172, 22);
-  catSph(standBody, catMatFur, 0.058, 0.082, 0.088, -0.068, 0.215, -0.126, 22);
-  catSph(standBody, catMatFur, 0.058, 0.082, 0.088, 0.068, 0.215, -0.126, 22);
+  catBodyMesh(standBody, catMatFur, 0.190, 0.052, 0.063, 0.222, catProf([[-1,1],[-0.78,1.16],[-0.52,1.09],[-0.18,0.94],[0.18,0.96],[0.50,1.18],[0.78,1.08],[1,1]]), -0.004);
+  catSph(standBody, catMatFurHi, 0.032, 0.040, 0.046, 0, 0.270, 0.150, 22);
+  for (const sx of [-1, 1]) {
+    catSph(standBody, catMatFur, 0.017, 0.034, 0.040, sx * 0.036, 0.198, -0.126, 20);
+  }
 
-  /* —— 四条腿（行走骨架：髋/肩 pivot + 小腿 shin + 白爪） —— */
+  /* —— 四条腿（修长纤细：髋/肩 pivot + 小腿 shin + 白爪） —— */
   const legsStand = new THREE.Group(); rig.add(legsStand);
   const legs = {};
-  const upperGeo = new THREE.CapsuleGeometry(0.0250, 0.040, 6, 14);
-  const shinGeo = new THREE.CapsuleGeometry(0.0195, 0.062, 6, 14);
+  const upperGeo = new THREE.CapsuleGeometry(0.0145, 0.054, 6, 12);
+  const shinGeo = new THREE.CapsuleGeometry(0.0140, 0.066, 6, 12);
   const mkLeg = (key, x, z) => {
-    const pivot = new THREE.Group(); pivot.position.set(x, 0.175, z); legsStand.add(pivot);
-    const upper = new THREE.Mesh(upperGeo, catMatFur); upper.position.y = -0.026; upper.castShadow = true; upper.receiveShadow = true; pivot.add(upper);
-    const shin = new THREE.Group(); shin.position.set(0, -0.062, 0); pivot.add(shin);
-    const lower = new THREE.Mesh(shinGeo, catMatFurHi); lower.position.y = -0.034; lower.castShadow = true; lower.receiveShadow = true; shin.add(lower);
-    const paw = catSph(shin, catMatFurHi, 0.029, 0.023, 0.040, 0, -0.088, 0.012, 18);
+    const pivot = new THREE.Group(); pivot.position.set(x, 0.170, z); legsStand.add(pivot);
+    const upper = new THREE.Mesh(upperGeo, catMatFur); upper.position.y = -0.025; upper.castShadow = true; upper.receiveShadow = true; pivot.add(upper);
+    const shin = new THREE.Group(); shin.position.set(0, -0.060, 0); pivot.add(shin);
+    const lower = new THREE.Mesh(shinGeo, catMatFurHi); lower.position.y = -0.036; lower.castShadow = true; lower.receiveShadow = true; shin.add(lower);
+    const paw = catSph(shin, catMatFurHi, 0.0175, 0.0130, 0.0250, 0, -0.096, 0.010, 18);
     legs[key] = { root: pivot, shin, paw };
   };
-  mkLeg('FL', -0.056, 0.138); mkLeg('FR', 0.056, 0.138);
-  mkLeg('HL', -0.068, -0.132); mkLeg('HR', 0.068, -0.132);
+  mkLeg('FL', -0.031, 0.112); mkLeg('FR', 0.031, 0.112);
+  mkLeg('HL', -0.039, -0.126); mkLeg('HR', 0.039, -0.126);
 
-  /* —— 趴卧/蹲卧姿态躯干（团成猫猫包，贴地） —— */
+  /* —— 趴卧/蹲卧姿态躯干（修长猫猫包，贴地，前爪向前伸） —— */
   const loafBody = new THREE.Group(); loafBody.visible = false; rig.add(loafBody);
-  catSph(loafBody, catMatFur, 0.109, 0.094, 0.196, 0, 0.094, -0.004, 28);
-  catSph(loafBody, catMatFur, 0.108, 0.089, 0.115, 0, 0.089, -0.112, 26);
-  catSph(loafBody, catMatFurHi, 0.098, 0.083, 0.096, 0, 0.083, 0.112, 26);
-  catSph(loafBody, catMatFurHi, 0.100, 0.064, 0.078, 0, 0.062, 0.156, 22);
-  catSph(loafBody, catMatFurHi, 0.057, 0.050, 0.044, 0, 0.068, 0.188, 22);
-  catSph(loafBody, catMatFur, 0.045, 0.070, 0.090, -0.090, 0.070, -0.105, 22);
-  catSph(loafBody, catMatFur, 0.045, 0.070, 0.090, 0.090, 0.070, -0.105, 22);
+  catBodyMesh(loafBody, catMatFur, 0.166, 0.064, 0.058, 0.058, catProf([[-1,1],[-0.75,1.06],[-0.35,1.0],[0.05,0.95],[0.45,1.0],[0.8,1.0],[1,1]]), -0.002);
+  catSph(loafBody, catMatFurHi, 0.033, 0.034, 0.042, 0, 0.097, 0.140, 22);
   const legsLoaf = new THREE.Group(); legsLoaf.visible = false; rig.add(legsLoaf);
-  for (const sx of [-1, 1]) catSph(legsLoaf, catMatFurHi, 0.030, 0.022, 0.046, sx * 0.043, 0.022, 0.178, 20);
+  for (const sx of [-1, 1]) catSph(legsLoaf, catMatFurHi, 0.0170, 0.0140, 0.036, sx * 0.025, 0.018, 0.156, 20);
 
   /* —— 头部（蓝重点色面罩 + 蓝眼 + 粉鼻 + 白吻部 + 胡须 + 耳朵） —— */
   const head = new THREE.Group(); rig.add(head);
-  catSph(head, catMatHead, 0.132, 0.110, 0.118, 0, 0, 0, 44);
-  catSph(head, catMatFurHi, 0.050, 0.040, 0.048, -0.091, -0.050, 0.016, 24);
-  catSph(head, catMatFurHi, 0.050, 0.040, 0.048, 0.091, -0.050, 0.016, 24);
-  catSph(head, catMatFurHi, 0.036, 0.029, 0.040, 0, -0.074, 0.076, 22);
-  catSph(head, catMatFurHi, 0.031, 0.026, 0.026, -0.024, -0.043, 0.102, 22);
-  catSph(head, catMatFurHi, 0.031, 0.026, 0.026, 0.024, -0.043, 0.102, 22);
+  catSph(head, catMatHead, 0.048, 0.043, 0.053, 0, 0, 0, 44);
+  catSph(head, catMatFurHi, 0.016, 0.013, 0.018, -0.031, -0.015, 0.010, 22);
+  catSph(head, catMatFurHi, 0.016, 0.013, 0.018, 0.031, -0.015, 0.010, 22);
+  catSph(head, catMatFurHi, 0.007, 0.005, 0.008, 0, -0.025, 0.037, 18);
+  catSph(head, catMatFurHi, 0.0095, 0.0080, 0.0095, -0.0075, -0.019, 0.047, 18);
+  catSph(head, catMatFurHi, 0.0095, 0.0080, 0.0095, 0.0075, -0.019, 0.047, 18);
 
   const eyes = [];
   for (const sgn of [-1, 1]) {
     const eg = new THREE.Group();
-    eg.position.set(sgn * 0.0563, 0.0269, 0.1069);
-    eg.rotation.set(-0.23, sgn * 0.34, -sgn * 0.06);
-    const rim = new THREE.Mesh(new THREE.CircleGeometry(0.0325, 36), catMatEyeRim);
-    rim.scale.set(1, 0.86, 1); eg.add(rim);
-    const iris = new THREE.Mesh(new THREE.CircleGeometry(0.0272, 36), catMatEye);
-    iris.scale.set(1, 0.84, 1); iris.position.z = 0.0009; eg.add(iris);
+    eg.position.set(sgn * 0.0215, 0.0092, 0.0418);
+    eg.rotation.set(-0.10, sgn * 0.24, -sgn * 0.05);
+    const rim = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), catMatEyeRim);
+    rim.scale.set(0.0118, 0.0096, 0.0062); eg.add(rim);
+    const iris = new THREE.Mesh(new THREE.CircleGeometry(0.0100, 36), catMatEye);
+    iris.scale.set(1, 0.79, 1); iris.position.z = 0.0063; eg.add(iris);
     head.add(eg); eyes.push(eg);
   }
-  const nose = new THREE.Mesh(catMakeNoseGeo(), catMatNose);
-  nose.position.set(0, -0.012, 0.123); nose.castShadow = true; head.add(nose);
-  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.072, 0.036), catMatMouth);
-  mouth.position.set(0, -0.052, 0.1365); head.add(mouth);
+  const nose = new THREE.Mesh(catMakeNoseGeo(0.32), catMatNose);
+  nose.position.set(0, -0.0085, 0.0578); nose.castShadow = true; head.add(nose);
+  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.028, 0.014), catMatMouth);
+  mouth.position.set(0, -0.0255, 0.0590); head.add(mouth);
   for (const sgn of [-1, 1]) {
-    catWhisker(head, sgn * 0.046, -0.039, 0.122, sgn * 0.95, 0.10, 0.28, 0.105);
-    catWhisker(head, sgn * 0.047, -0.042, 0.122, sgn * 0.97, -0.02, 0.22, 0.115);
-    catWhisker(head, sgn * 0.046, -0.045, 0.122, sgn * 0.92, -0.15, 0.24, 0.102);
+    catWhisker(head, sgn * 0.017, -0.0165, 0.052, sgn * 0.95, 0.14, 0.26, 0.064, 0.0005);
+    catWhisker(head, sgn * 0.017, -0.0185, 0.052, sgn * 0.97, -0.02, 0.20, 0.072, 0.0005);
+    catWhisker(head, sgn * 0.017, -0.0205, 0.052, sgn * 0.92, -0.18, 0.22, 0.062, 0.0005);
   }
   // 耳朵（外耳灰蓝重点色 + 内耳粉 + 耳根白绒）
-  const earGeo = catMakeEarGeo(1.0), earInnerGeo = catMakeEarGeo(0.62);
+  const earGeo = catMakeEarGeo(1.0), earInnerGeo = catMakeEarGeo(0.54);
   const mkEar = (sgn) => {
     const g = new THREE.Group();
-    g.position.set(sgn * 0.080, 0.076, -0.006);
-    g.rotation.set(-0.13, sgn * 0.22, -sgn * 0.30);
-    g.scale.setScalar(0.84);
+    g.position.set(sgn * 0.0295, 0.031, -0.002);
+    g.rotation.set(-0.06, sgn * 0.30, -sgn * 0.26);
+    g.scale.setScalar(0.36);
     const outer = new THREE.Mesh(earGeo, catMatBlue); outer.castShadow = true; outer.receiveShadow = true; g.add(outer);
     const inner = new THREE.Mesh(earInnerGeo, catMatEarPink); inner.position.set(0, 0.012, 0.010); g.add(inner);
-    catSph(g, catMatFurHi, 0.026, 0.017, 0.011, sgn * 0.012, 0.015, 0.011, 14);
+    catSph(g, catMatFurHi, 0.020, 0.013, 0.009, sgn * 0.010, 0.012, 0.009, 14);
     head.add(g); return g;
   };
   const earL = mkEar(-1), earR = mkEar(1);
 
-  /* —— 尾巴（7 节嵌套链：白身 + 灰蓝尾尖重点色） —— */
+  /* —— 尾巴（9 节嵌套链：纤细修长、弧度平滑，白身 + 灰蓝尾尖重点色） —— */
   const tailBase = new THREE.Group(); rig.add(tailBase);
   const tailJ = [];
-  const tailDefs = [[0.060, 0.0240], [0.058, 0.0238], [0.056, 0.0228], [0.054, 0.0212], [0.048, 0.0190], [0.044, 0.0166], [0.040, 0.0136]];
+  const tailDefs = [[0.042, 0.0118], [0.040, 0.0113], [0.038, 0.0107], [0.036, 0.0101], [0.034, 0.0094], [0.032, 0.0087], [0.030, 0.0079], [0.028, 0.0071], [0.026, 0.0062]];
   let tParent = tailBase;
   for (let i = 0; i < tailDefs.length; i++) {
     const [len, r] = tailDefs[i];
     const j = new THREE.Group();
-    if (i > 0) j.position.set(0, 0, -tailDefs[i - 1][0]);
+    if (i > 0) j.position.set(0, 0, -tailDefs[i - 1][0] * 0.96);
     tParent.add(j);
-    const mat = i >= 4 ? (i === 6 ? catMatBlueDk : catMatBlue) : (i % 2 ? catMatFurHi : catMatFur);
-    catSph(j, mat, r, r * 0.94, len * 0.64, 0, 0, -len * 0.5, 16);
+    const mat = i >= 6 ? (i === 8 ? catMatBlueDk : catMatBlue) : catMatFur;
+    const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 5, 12), mat);
+    seg.rotation.x = Math.PI / 2; seg.position.z = -len * 0.5;
+    seg.castShadow = true; seg.receiveShadow = true; j.add(seg);
     tParent = j; tailJ.push(j);
   }
 
   /* —— 名牌「哆哆」+ 点击对话气泡 —— */
   const tagMat = new THREE.SpriteMaterial({ map: catTagTexture(), transparent: true, depthTest: false, depthWrite: false });
   const tag = new THREE.Sprite(tagMat);
-  tag.scale.set(0.50, 0.141, 1); tag.position.set(0, 0.80, 0); tag.renderOrder = 1001; root.add(tag);
+  tag.scale.set(0.36, 0.101, 1); tag.position.set(0, 0.50, 0); tag.renderOrder = 1001; root.add(tag);
   const bubbleMat = new THREE.SpriteMaterial({ map: catBubbleTexture('喵～'), transparent: true, depthTest: false, depthWrite: false });
   const bubble = new THREE.Sprite(bubbleMat);
-  bubble.scale.set(0.58, 0.29, 1); bubble.position.set(0, 1.05, 0); bubble.renderOrder = 1002; bubble.visible = false; root.add(bubble);
+  bubble.scale.set(0.44, 0.22, 1); bubble.position.set(0, 0.66, 0); bubble.renderOrder = 1002; bubble.visible = false; root.add(bubble);
 
   return { root, rig, standBody, loafBody, legsStand, legsLoaf, legs, head, eyes, earL, earR, tailBase, tailJ, tag, bubble };
 }
@@ -12110,29 +12131,33 @@ function catUpdateState(dt) {
 }
 
 function catSetTail(mode, t, phase) {
-  const J = CAT.tailJ;
+  const J = CAT.tailJ, n = J.length;
   if (mode === 'walk') {
     const w = t * 2.5 + (phase || 0) * 0.35;
-    const xs = [1.02 + 0.04 * Math.sin(w * 2), -0.16, -0.20, -0.20, -0.18, -0.14, -0.08];
-    const ys = [0.18 * Math.sin(w), 0.15 * Math.sin(w - 0.5), 0.16 * Math.sin(w - 1.0), 0.15 * Math.sin(w - 1.5), 0.14 * Math.sin(w - 2.0), 0.12 * Math.sin(w - 2.4), 0.14 * Math.sin(w - 2.8)];
-    J.forEach((j, i) => j.rotation.set(xs[i], ys[i], 0));
+    J.forEach((j, i) => {
+      const x = (i === 0 ? 0.82 + 0.04 * Math.sin(w * 2) : -0.105 - 0.006 * i);
+      const y = (i === 0 ? 0.20 : 0.17 - i * 0.012) * Math.sin(w - i * 0.22);
+      j.rotation.set(x, y, 0);
+    });
   } else if (mode === 'idle') {
     const w = t * 1.4;
-    const xs = [1.20, -0.14, -0.18, -0.20, -0.18, -0.10, 0.05];
-    const ys = [0.22 * Math.sin(w), 0.17 * Math.sin(w - 0.45), 0.17 * Math.sin(w - 0.9), 0.16 * Math.sin(w - 1.35), 0.15 * Math.sin(w - 1.8), 0.13 * Math.sin(w - 2.2), 0.16 * Math.sin(w - 2.6)];
-    J.forEach((j, i) => j.rotation.set(xs[i], ys[i], 0));
+    J.forEach((j, i) => {
+      const x = (i === 0 ? 0.92 : -0.105 - 0.006 * i);
+      const y = (i === 0 ? 0.22 : 0.19 - i * 0.014) * Math.sin(w - i * 0.22);
+      j.rotation.set(x, y, 0);
+    });
   } else if (mode === 'loaf') {
     const w = t * 0.55;
-    const xs = [-0.12, 0, 0, 0, 0, 0, 0];
-    const ys = [-0.45, -0.55, -0.62, -0.62, -0.55, -0.45, -0.35];
     J.forEach((j, i) => {
-      const yy = ys[i] + (i >= 3 ? 0.05 * Math.sin(w - i * 0.5) : 0);
-      j.rotation.set(xs[i], yy, 0);
+      const yy = (i === 0 ? -0.45 : i <= 2 ? -0.60 : -0.57) + (i >= 4 ? 0.06 * Math.sin(w - i * 0.45) : 0);
+      j.rotation.set(0, yy, 0);
     });
   } else if (mode === 'jump') {
-    const xs = [1.34, -0.10, -0.08, -0.06, -0.04, -0.02, 0.02];
-    const ys = [0.10 * Math.sin(t * 7), 0.08 * Math.sin(t * 7 - 0.4), 0.08 * Math.sin(t * 7 - 0.8), 0.07 * Math.sin(t * 7 - 1.2), 0.06 * Math.sin(t * 7 - 1.6), 0.05 * Math.sin(t * 7 - 2.0), 0.06 * Math.sin(t * 7 - 2.4)];
-    J.forEach((j, i) => j.rotation.set(xs[i], ys[i], 0));
+    J.forEach((j, i) => {
+      const x = (i === 0 ? 1.08 : -0.055 - 0.004 * i);
+      const y = (i === 0 ? 0.10 : 0.07 - i * 0.004) * Math.sin(t * 7 - i * 0.2);
+      j.rotation.set(x, y, 0);
+    });
   }
 }
 
@@ -12151,20 +12176,20 @@ function catApplyPose(P, t, eyeOpen) {
     leg.HL.root.rotation.x = -sw2 * 0.92; leg.HR.root.rotation.x = -sw * 0.92;
     leg.FL.shin.rotation.x = Math.max(0, sw) * 1.15;   leg.FR.shin.rotation.x = Math.max(0, sw2) * 1.15;
     leg.HL.shin.rotation.x = Math.max(0, sw2) * 1.05;  leg.HR.shin.rotation.x = Math.max(0, sw) * 1.05;
-    G.head.position.set(0, 0.362 + bob + P.headDrop, 0.195);
+    G.head.position.set(0, 0.322 + bob + P.headDrop, 0.192);
     G.head.rotation.set(P.lookPitch + Math.sin(P.phase * 2) * 0.015 * wk, P.lookYaw + Math.sin(P.phase) * 0.035 * wk, P.headTilt);
-    G.tailBase.position.set(0, 0.300 + bob, -0.188);
+    G.tailBase.position.set(0, 0.250 + bob, -0.196);
     catSetTail(P.tailMode || 'idle', t, P.phase);
-    G.tag.position.y = 0.74 + bob * 0.6 + Math.sin(t * 1.6) * 0.008;
+    G.tag.position.y = 0.50 + bob * 0.6 + Math.sin(t * 1.6) * 0.008;
   } else if (P.mode === 'loaf') {
     G.standBody.visible = false; G.legsStand.visible = false; G.loafBody.visible = true; G.legsLoaf.visible = true;
     const br = 1 + Math.sin(t * 1.65 + 0.5) * 0.014 * (P.breathe || 0);
     G.loafBody.scale.set(1, br, 1);
-    G.head.position.set(0, 0.238 + P.headDrop + Math.sin(t * 1.65 + 0.5) * 0.004 * (P.breathe || 0), 0.185);
+    G.head.position.set(0, 0.138 + P.headDrop + Math.sin(t * 1.65 + 0.5) * 0.004 * (P.breathe || 0), 0.162);
     G.head.rotation.set(P.lookPitch, P.lookYaw, P.headTilt);
-    G.tailBase.position.set(-0.004, 0.052, -0.162);
+    G.tailBase.position.set(-0.004, 0.040, -0.170);
     catSetTail('loaf', t, 0);
-    G.tag.position.y = 0.47 + Math.sin(t * 1.6) * 0.006;
+    G.tag.position.y = 0.27 + Math.sin(t * 1.6) * 0.006;
   } else { // jump
     G.standBody.visible = true; G.legsStand.visible = true; G.loafBody.visible = false; G.legsLoaf.visible = false;
     const k = P.jumpK || 0, up = P.jumpUp !== false;
@@ -12177,11 +12202,11 @@ function catApplyPose(P, t, eyeOpen) {
     leg.FL.shin.rotation.x = 0.85 * flight; leg.FR.shin.rotation.x = 0.70 * flight;
     leg.HL.root.rotation.x = 0.85 * flight + 0.35 * crouch * 0; leg.HR.root.rotation.x = 0.95 * flight;
     leg.HL.shin.rotation.x = -0.35 * flight; leg.HR.shin.rotation.x = -0.45 * flight;
-    G.head.position.set(0, 0.362, 0.195);
+    G.head.position.set(0, 0.322, 0.192);
     G.head.rotation.set(-0.16 * flight + P.lookPitch, P.lookYaw, 0);
-    G.tailBase.position.set(0, 0.300, -0.188);
+    G.tailBase.position.set(0, 0.250, -0.196);
     catSetTail('jump', t, 0);
-    G.tag.position.y = 0.74 + 0.03 * flight;
+    G.tag.position.y = 0.50 + 0.03 * flight;
   }
   // 耳朵偶尔轻抖
   const twL = Math.max(0, Math.sin(t * 1.13 + 0.7) - 0.965) * 9;
@@ -12191,7 +12216,7 @@ function catApplyPose(P, t, eyeOpen) {
   // 眼睛开合（眨眼 / 打盹半闭）
   for (const eg of G.eyes) eg.scale.y = eyeOpen;
   // 气泡跟随名牌上方
-  G.bubble.position.y = G.tag.position.y + 0.25;
+  G.bubble.position.y = G.tag.position.y + 0.18;
 }
 
 function catBuildPoseFromState(t) {
