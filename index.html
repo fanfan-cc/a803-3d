@@ -6658,6 +6658,8 @@ function approachAngle(cur, tgt, maxStep) {
 const CC_HIP_BASE  = 0.944;   // GLB Hips 关节离地高度（米）
 const CC_FOOT_BASE = 0.26;    // 高跟鞋带来的常态脚背下压角（弧度）
 const CC_ARM_ADDUCT = 0.30;   // A-pose → 手臂自然下垂的内收角
+/* 日常垂臂基准（UBC 骨架实测）：双臂自然垂直略离裙摆，左臂 armLz 正向轻内收、右臂 armRz 负向轻内收；前臂几乎伸直只留 0.03 微屈；twist 左右反向让掌心朝大腿、手背朝外 */
+const ARM_HANG = { armLx: 0.04, armRx: 0.04, armLz: 0.16, armRz: -0.36, elbowL: 0.03, elbowR: 0.03, twistL: 0.50, twistR: -0.50 };
 const CC_GLB_URL = document.documentElement.getAttribute('data-cc-glb') || 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/B2Tpb5f6KotHBUxB1PeccjyHnFf';
 let POSE_REF_Q = null;   // 程序化姿态的统一参考系：CC 骨骼载入时的根朝向（两套骨架共用，避免 LL 载入时 root 未转导致手臂坐标轴错位）
 const CC_BONE_NAMES = ['Hips','Spine','Spine01','Spine02','neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand',
@@ -6904,10 +6906,10 @@ function buildResident(variant) {
     set('RightLeg', p.kneeR || 0, 0, 0);
     set('LeftFoot',  CC_FOOT_BASE + (p.footL || 0), 0, 0);
     set('RightFoot', CC_FOOT_BASE + (p.footR || 0), 0, 0);
-    set('LeftArm',  p.armLx || 0, 0, p.armLz === undefined ? -CC_ARM_ADDUCT : p.armLz, true);
-    set('RightArm', p.armRx || 0, 0, p.armRz === undefined ? CC_ARM_ADDUCT : p.armRz, true);
-    set('LeftForeArm',  p.elbowL === undefined ? -0.10 : p.elbowL, 0, 0, true);
-    set('RightForeArm', p.elbowR === undefined ? -0.10 : p.elbowR, 0, 0, true);
+    set('LeftArm',  p.armLx === undefined ? ARM_HANG.armLx : p.armLx, 0, p.armLz === undefined ? ARM_HANG.armLz : p.armLz, true);
+    set('RightArm', p.armRx === undefined ? ARM_HANG.armRx : p.armRx, 0, p.armRz === undefined ? ARM_HANG.armRz : p.armRz, true);
+    set('LeftForeArm',  p.elbowL === undefined ? ARM_HANG.elbowL : p.elbowL, 0, 0, true);
+    set('RightForeArm', p.elbowR === undefined ? ARM_HANG.elbowR : p.elbowR, 0, 0, true);
     // 前臂旋前/旋后（绕前臂骨长轴），用于扶椅背等需要掌心朝下的姿态
     if (p.twistL) B.LeftForeArm.quaternion.multiply(_qA.setFromAxisAngle(_AY, p.twistL));
     if (p.twistR) B.RightForeArm.quaternion.multiply(_qA.setFromAxisAngle(_AY, p.twistR));
@@ -9113,7 +9115,8 @@ function buildResident(variant) {
 const RESIDENT_ZERO = {
   spineX: 0, spineY: 0, spineZ: 0, headX: 0, headY: 0, headZ: 0,
   hipL: 0, hipR: 0, hipLz: 0, hipRz: 0, kneeL: 0, kneeR: 0, footL: 0, footR: 0,
-  armLx: 0, armLz: -0.30, armRx: 0, armRz: 0.30, elbowL: -0.12, elbowR: -0.12, eye: 1, bob: 0,
+  armLx: ARM_HANG.armLx, armLz: ARM_HANG.armLz, armRx: ARM_HANG.armRx, armRz: ARM_HANG.armRz,
+  elbowL: ARM_HANG.elbowL, elbowR: ARM_HANG.elbowR, eye: 1, bob: 0,
 };
 
 function lerpResidentPose(a, b, k) {
@@ -9123,15 +9126,25 @@ function lerpResidentPose(a, b, k) {
     const bv = (b && b[key] !== undefined) ? b[key] : RESIDENT_ZERO[key];
     o[key] = av + (bv - av) * k;
   }
+  // 垂臂掌心 twist 仅部分姿态定义；过渡时按 0 平滑插值，避免从垂臂切动作时手腕瞬间跳转
+  for (const key of ['twistL', 'twistR']) {
+    if ((a && a[key] !== undefined) || (b && b[key] !== undefined)) {
+      const av = (a && a[key] !== undefined) ? a[key] : 0;
+      const bv = (b && b[key] !== undefined) ? b[key] : 0;
+      o[key] = av + (bv - av) * k;
+    }
+  }
   return o;
 }
 
 function poseIdle(t) {
-  const br = Math.sin(t * 1.9);
+  const br = Math.sin(t * 1.9), sw = Math.sin(t * 0.4);
   return { spineX: 0.015 + 0.010 * br, spineZ: 0.012 * Math.sin(t * 0.42),
     headX: 0.02 + 0.02 * Math.sin(t * 0.31), headY: 0.22 * Math.sin(t * 0.55),
-    armLx: 0.025 * br, armRx: -0.025 * br, armLz: -0.30 - 0.015 * Math.sin(t * 0.4), armRz: 0.30 + 0.015 * Math.sin(t * 0.4),
-    elbowL: -0.13 - 0.03 * br, elbowR: -0.13 - 0.03 * br,
+    armLx: ARM_HANG.armLx + 0.012 * br, armRx: ARM_HANG.armRx - 0.010 * br,
+    armLz: ARM_HANG.armLz + 0.010 * sw, armRz: ARM_HANG.armRz - 0.010 * sw,
+    elbowL: ARM_HANG.elbowL + 0.02 * br, elbowR: ARM_HANG.elbowR + 0.016 * br,
+    twistL: ARM_HANG.twistL, twistR: ARM_HANG.twistR,
     kneeL: 0.02, kneeR: 0.02, bob: 0.004 * br };
 }
 
@@ -9141,24 +9154,28 @@ function poseChatBase(t, who) {
   const talk = Math.sin(t * 3.1 + ph);              // 说话时的点头节奏
   const hand = 0.5 + 0.5 * Math.sin(t * 1.3 + ph * 1.4);   // 0~1 慢慢抬手比划
   if (who === 'll') {
+    const g = hand * (0.30 + 0.70 * Math.max(0, talk));      // 比划幅度：垂臂→胸前抬手，和打电话手势同一套轴向
     return { spineX: 0.02 + 0.018 * br, spineY: 0.10 * Math.sin(t * 0.8 + ph), spineZ: 0.045 * Math.sin(t * 0.95 + ph),
       headX: 0.02 + 0.055 * talk, headY: 0.14 * Math.sin(t * 1.15 + ph), headZ: 0.065 * Math.sin(t * 1.6 + ph),
       hipL: -0.03, hipR: 0.02, hipLz: 0.04, hipRz: -0.05, kneeL: 0.04 + 0.02 * br, kneeR: 0.03,
-      armLx: -0.08 - 0.16 * hand * (0.4 + 0.6 * Math.max(0, talk)), armLz: -0.27, elbowL: -0.32 - 0.42 * hand,
-      armRx: -0.05 + 0.02 * br, armRz: 0.28, elbowR: -0.25 - 0.05 * br,
+      armLx: ARM_HANG.armLx + 0.62 * g + 0.02 * hand, armLz: ARM_HANG.armLz + 0.24 * g,
+      elbowL: ARM_HANG.elbowL + 0.85 * g + 0.08 * Math.sin(t * 2.2 + ph), twistL: ARM_HANG.twistL * (1 - 0.6 * g),
+      armRx: ARM_HANG.armRx + 0.012 * br, armRz: ARM_HANG.armRz, elbowR: ARM_HANG.elbowR + 0.02 * br, twistR: ARM_HANG.twistR,
       bob: 0.006 * br };
   }
+  const g = hand * (0.30 + 0.70 * Math.max(0, -talk));
   return { spineX: 0.02 + 0.018 * br, spineY: 0.10 * Math.sin(t * 0.82 + ph), spineZ: 0.045 * Math.sin(t * 0.9 + ph),
     headX: 0.02 + 0.055 * talk, headY: 0.14 * Math.sin(t * 1.2 + ph), headZ: 0.065 * Math.sin(t * 1.55 + ph),
     hipL: -0.02, hipR: 0.03, hipLz: 0.05, hipRz: -0.04, kneeL: 0.03, kneeR: 0.04 + 0.02 * br,
-    armLx: -0.05 + 0.02 * br, armLz: -0.28, elbowL: -0.25 - 0.05 * br,
-    armRx: -0.08 - 0.16 * hand * (0.4 + 0.6 * Math.max(0, -talk)), armRz: 0.27, elbowR: -0.32 - 0.42 * hand,
+    armLx: ARM_HANG.armLx + 0.012 * br, armLz: ARM_HANG.armLz, elbowL: ARM_HANG.elbowL + 0.02 * br, twistL: ARM_HANG.twistL,
+    armRx: ARM_HANG.armRx + 0.62 * g + 0.02 * hand, armRz: ARM_HANG.armRz - 0.24 * g,
+    elbowR: ARM_HANG.elbowR + 0.85 * g + 0.08 * Math.sin(t * 2.2 + ph), twistR: ARM_HANG.twistR * (1 - 0.6 * g),
     bob: 0.006 * br };
 }
 
 function poseWalk(t) {
   // 高跟鞋步态：脚跟着地→脚尖蹬离；摆腿时屈膝抬脚（脚背回勾），后蹬时脚尖下压；
-  // 修正了原先双脚一直绷脚尖、膝盖弯得别扭的问题，步幅/手臂摆动也收敛了一些
+  // 手臂贴身体自然垂摆：与对侧腿同步（左腿前 → 左臂后、右臂前），手肘只在前摆时微屈
   const ph = t * 7.4, s = Math.sin(ph), c = Math.cos(ph);
   const swingL = Math.max(0, s), stanceL = Math.max(0, -s);
   const swingR = Math.max(0, -s), stanceR = Math.max(0, s);
@@ -9168,8 +9185,10 @@ function poseWalk(t) {
     kneeR: 0.07 + 0.72 * Math.max(0, Math.sin(ph + 0.95 + Math.PI)),
     footL: -CC_FOOT_BASE + 0.10 - 0.34 * swingL + 0.26 * stanceL,
     footR: -CC_FOOT_BASE + 0.10 - 0.34 * swingR + 0.26 * stanceR,
-    armLx: 0.26 * s, armRx: -0.26 * s, armLz: -0.29, armRz: 0.29,
-    elbowL: -0.20 - 0.18 * Math.max(0, -s), elbowR: -0.20 - 0.18 * Math.max(0, s),
+    armLx: ARM_HANG.armLx - 0.15 * s, armRx: ARM_HANG.armRx + 0.15 * s,
+    armLz: ARM_HANG.armLz, armRz: ARM_HANG.armRz,
+    elbowL: ARM_HANG.elbowL + 0.14 * Math.max(0, -s), elbowR: ARM_HANG.elbowR + 0.14 * Math.max(0, s),
+    twistL: ARM_HANG.twistL, twistR: ARM_HANG.twistR,
     bob: 0.009 * Math.abs(c) };
 }
 
@@ -9507,7 +9526,8 @@ function poseShower(t, guest) {
   p.kneeL = 0.03 + 0.08 * k2 + 0.56 * k5;
   p.kneeR = 0.03 + 0.08 * k2 + 0.56 * k5;
   // 双臂：洗发 → 搓洗 → 冲水 → 擦干 → 弯腰拿篮（按模型轴向：右手前伸=armRx 正/armRz 负/肘正；左手托放=armLx 正/armLz 正）
-  let aLx = 0.02 * s1, aRx = -0.02 * s1, aLz = -0.30, aRz = 0.30, eL = -0.14, eR = -0.14;
+  let aLx = ARM_HANG.armLx + 0.012 * s1, aRx = ARM_HANG.armRx - 0.010 * s1;
+  let aLz = ARM_HANG.armLz, aRz = ARM_HANG.armRz, eL = ARM_HANG.elbowL, eR = ARM_HANG.elbowR;
   // 洗发：右手抬到头顶搓泡沫，左手在胸前托着洗发水
   aRx = L(aRx, 1.72 + 0.06 * s1, k1); aRz = L(aRz, 0.45, k1); eR = L(eR, 2.00 + 0.10 * s1, k1);
   aLx = L(aLx, 0.72 - 0.05 * s1, k1); aLz = L(aLz, 0.42, k1); eL = L(eL, 1.05, k1);
@@ -9539,6 +9559,7 @@ function poseShower(t, guest) {
     eR = L(eR, L(0.44, 0.96, swC), kPc);
   }
   p.armLx = aLx; p.armRx = aRx; p.armLz = aLz; p.armRz = aRz; p.elbowL = eL; p.elbowR = eR;
+  { const actS = Math.min(1, kPo + k1 + k2 + k3 + k4 + k5 + kPc); p.twistL = ARM_HANG.twistL * (1 - actS); p.twistR = ARM_HANG.twistR * (1 - actS); }
   // 身体与头部随拉帘动作略向右转
   p.spineY = (p.spineY || 0) + 0.16 * kPo - 0.16 * kPc;
   p.headY += 0.26 * kPo - 0.26 * kPc;
@@ -9569,7 +9590,8 @@ function poseWash(t) {
   p.kneeL = 0.04 + 0.48 * put + 0.08 * open + 0.24 * load + 0.42 * pick;
   p.kneeR = 0.04 + 0.45 * put + 0.08 * open + 0.24 * load + 0.42 * pick;
   // 手臂（按模型轴向：右手前伸=armRx 正向、armRz 负向、肘正向；左手身前托放=armLx 正向、armLz 正向）
-  let aLx = 0.02 * Math.sin(t * 1.8), aRx = -0.02 * Math.sin(t * 1.8), aLz = -0.30, aRz = 0.30, eL = -0.14, eR = -0.14;
+  let aLx = ARM_HANG.armLx + 0.012 * Math.sin(t * 1.8), aRx = ARM_HANG.armRx - 0.010 * Math.sin(t * 1.8);
+  let aLz = ARM_HANG.armLz, aRz = ARM_HANG.armRz, eL = ARM_HANG.elbowL, eR = ARM_HANG.elbowR;
   const low = Math.min(1, put + pick);                    // 放/拎篮子：双臂向前下方
   aLx = L(aLx, 0.50, low); aRx = L(aRx, 0.48, low);
   aLz = L(aLz, 0.36, low); aRz = L(aRz, -0.40, low);
@@ -9583,9 +9605,11 @@ function poseWash(t) {
   const pr = Math.min(1, press);                          // 右手前伸按启动键
   aRx = L(aRx, 0.54, pr); aRz = L(aRz, -0.42, pr); eR = L(eR, 0.16, pr);
   const wt = Math.min(1, wait);                           // 等洗时双手自然垂放在身侧，偏头看滚筒
-  aRx = L(aRx, 0.02, wt); aRz = L(aRz, 0.30, wt); eR = L(eR, -0.08, wt);
-  aLx = L(aLx, 0.02, wt); aLz = L(aLz, -0.30, wt); eL = L(eL, -0.08, wt);
+  aRx = L(aRx, ARM_HANG.armRx, wt); aRz = L(aRz, ARM_HANG.armRz, wt); eR = L(eR, ARM_HANG.elbowR, wt);
+  aLx = L(aLx, ARM_HANG.armLx, wt); aLz = L(aLz, ARM_HANG.armLz, wt); eL = L(eL, ARM_HANG.elbowL, wt);
   p.armLx = aLx; p.armRx = aRx; p.armLz = aLz; p.armRz = aRz; p.elbowL = eL; p.elbowR = eR;
+  { const actW = Math.min(1, put + open + load + press + pick);   // 只有空手垂立时加垂臂掌心内转，抓放衣物保持原校准
+    p.twistL = ARM_HANG.twistL * (1 - actW); p.twistR = ARM_HANG.twistR * (1 - actW); }
   p.bob = 0.004 * Math.sin(t * 2.0);
   { const g = Math.min(1, low + load); p.gripL = 0.52 + 0.26 * g; p.gripR = 0.52 + 0.26 * g; }
   return p;
@@ -9615,7 +9639,8 @@ function poseHang(t) {
   p.kneeL = 0.04 + 0.46 * put + 0.06 * reach;
   p.kneeR = 0.04 + 0.44 * put + 0.06 * reach;
   // 右手抬起把衣架挂到杆上；左手在身前扶着下一件衣服
-  let aLx = 0.02 * s, aRx = -0.02 * s, aLz = -0.30, aRz = 0.30, eL = -0.14, eR = -0.14;
+  let aLx = ARM_HANG.armLx + 0.012 * s, aRx = ARM_HANG.armRx - 0.010 * s;
+  let aLz = ARM_HANG.armLz, aRz = ARM_HANG.armRz, eL = ARM_HANG.elbowL, eR = ARM_HANG.elbowR;
   aLx = L(aLx, 0.50, put); aRx = L(aRx, 0.46, put);
   aLz = L(aLz, 0.34, put); aRz = L(aRz, -0.38, put);
   eL = L(eL, 0.40, put); eR = L(eR, 0.42, put);
@@ -9623,6 +9648,7 @@ function poseHang(t) {
   eR = L(eR, 0.92 + 0.10 * Math.sin(t * 3.2) * reach, reach);
   aLx = L(aLx, 0.62, reach); aLz = L(aLz, 0.42, reach); eL = L(eL, 0.72, reach);
   p.armLx = aLx; p.armRx = aRx; p.armLz = aLz; p.armRz = aRz; p.elbowL = eL; p.elbowR = eR;
+  { const actH = Math.min(1, put + reach); p.twistL = ARM_HANG.twistL * (1 - actH); p.twistR = ARM_HANG.twistR * (1 - actH); }
   p.bob = 0.004 * Math.sin(t * 2.2) + 0.010 * reach * Math.abs(Math.sin(t * 3.4));
   { const g = Math.min(1, put + reach); p.gripL = 0.52 + 0.28 * g; p.gripR = 0.52 + 0.28 * g; }
   return p;
@@ -9659,8 +9685,9 @@ function poseWindow(t) {
   return { spineX: 0.02 + 0.01 * br - 0.035 * point, spineY: 0.06 * scan, spineZ: 0.015 * look,
     headX: -0.08 + 0.025 * Math.sin(t * 0.8) - 0.04 * point, headY: 0.38 * look, headZ: 0.05 * scan,
     hipL: -0.03, hipR: 0.02, hipLz: 0.04, hipRz: -0.04, kneeL: 0.04, kneeR: 0.03,
-    armLx: 0.03 * br, armLz: -0.22, elbowL: -0.20,
-    armRx: -0.03 * br + 0.52 * point, armRz: 0.22 - 0.48 * point, elbowR: -0.20 + 0.24 * point,
+    armLx: ARM_HANG.armLx + 0.02 * br, armLz: ARM_HANG.armLz, elbowL: ARM_HANG.elbowL + 0.015 * br, twistL: ARM_HANG.twistL,
+    armRx: ARM_HANG.armRx - 0.03 * br + 0.58 * point, armRz: ARM_HANG.armRz + 0.14 * point,
+    elbowR: ARM_HANG.elbowR + 0.02 * point, twistR: ARM_HANG.twistR,
     gripL: 0.55, gripR: 0.55 + 0.12 * point, bob: 0.004 * br };
 }
 
@@ -9685,9 +9712,9 @@ function poseCloset(t) {
   return { spineX: 0.02 - 0.06 * reach + 0.01 * br, spineY: 0.08 * sway + 0.07 * reach, spineZ: 0.02 * Math.sin(t * 0.5),
     headX: 0.10 + 0.045 * Math.sin(t * 0.8) - 0.02 * reach, headY: 0.20 * sway + 0.12 * reach, headZ: 0.08 * Math.sin(t * 0.7),
     hipL: -0.03, hipR: 0.03, hipLz: 0.05, hipRz: -0.04, kneeL: 0.03, kneeR: 0.04,
-    armLx: 0.04 * br, armLz: -0.26, elbowL: -0.20, gripL: 0.55,
-    armRx: 0.10 + 0.58 * reach, armRz: 0.25 - 0.50 * reach, elbowR: -0.14 + 0.68 * reach,
-    twistR: -1.05 * reach, gripR: 0.55 + 0.34 * reach, bob: 0.004 * br };
+    armLx: ARM_HANG.armLx + 0.015 * br, armLz: ARM_HANG.armLz, elbowL: ARM_HANG.elbowL + 0.015 * br, twistL: ARM_HANG.twistL, gripL: 0.55,
+    armRx: ARM_HANG.armRx + 0.64 * reach, armRz: ARM_HANG.armRz + 0.11 * reach, elbowR: ARM_HANG.elbowR + 0.51 * reach,
+    twistR: ARM_HANG.twistR - 0.55 * reach, gripR: 0.55 + 0.34 * reach, bob: 0.004 * br };
 }
 
 /* —— 日常动作姿态：坐在沙发或餐椅上双手捧书看（偶尔翻页、轻轻点头） —— */
@@ -9763,7 +9790,10 @@ function poseCall(t) {
     headY: 0.12 * Math.sin(t * 0.7) + 0.05 * gest,
     headZ: 0.07 + 0.04 * Math.sin(t * 1.05) + 0.05 * sh * laugh,
     armRx: 0.30 + 0.02 * br - 0.02 * laugh, armRz: 1.60, elbowR: 2.70 + 0.025 * br - 0.03 * laugh,   // 右手举着手机贴在右耳侧（UBC 骨架实测校准）
-    armLx: -0.04 - 0.52 * gest, armLz: -0.30 - 0.10 * gest * gest2, elbowL: -0.16 - 1.05 * gest - 0.08 * gest2 * gest,   // 空着的左手自然下垂，说话时抬起比划
+    armLx: ARM_HANG.armLx + 0.72 * gest + 0.06 * gest * gest2 + 0.012 * br,   // 空着的左手自然下垂，说话时抬起比划
+    armLz: ARM_HANG.armLz + 0.25 * gest,
+    elbowL: ARM_HANG.elbowL + 0.95 * gest + 0.15 * gest2 * gest + 0.02 * br,
+    twistL: ARM_HANG.twistL * (1 - 0.6 * gest),
     gripR: 0.90, gripL: 0.55,
     bob: 0.004 * br + 0.012 * Math.abs(sh) * laugh,
     eye: 1,
