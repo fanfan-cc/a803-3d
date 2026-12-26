@@ -334,6 +334,7 @@
       <button data-simact="watch_tv">看电视</button>
       <button data-simact="bath">洗澡</button>
       <button data-simact="toilet">上厕所</button>
+      <button data-simact="read">看书</button>
     </div>
     <div class="rfoot">
       <span class="rswap"><span>自由活动</span><button class="sw on" id="rAutoBtn" role="switch" aria-checked="true" aria-label="自由活动开关"></button></span>
@@ -6592,12 +6593,22 @@ const RESIDENT_SPOTS = {
     label: '主卫马桶', stand: { x: 3364, y: 4190, yaw: 0 },                    // 马桶前方（北侧），朝南面对马桶
     pose: { x: 3364, y: 4443, yaw: Math.PI, rootY: RESIDENT_TOILET_ROOT },     // 坐上座圈，面朝北
   },
+  /* —— 日常动作：坐在沙发 / 餐椅上看书 —— */
+  read_sofa: {
+    label: '客厅沙发', stand: { x: 7002, y: 2615, yaw: -Math.PI / 2 },         // 同看电视台位：茶几与沙发之间
+    pose: { x: 7225, y: 2615, yaw: -Math.PI / 2, rootY: RESIDENT_SOFA_ROOT },
+  },
+  read_chair: {
+    label: '餐桌', stand: { x: 6390.5, y: 3900, yaw: 0 },                       // 同吃饭：北侧西边餐椅（拉椅→坐下→推回）
+    pose: { x: 6390.5, y: 4114, yaw: 0, rootY: RESIDENT_CHAIR_ROOT },
+  },
 };
 const RESIDENT_STAND_NODE = {
   cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_stand',
   meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
   meal_table_eat: 'dining_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
   bath_shower: 'shower_stand', bath_wash: 'balcony_washer_stand', bath_hang: 'balcony_rack_stand', toilet: 'toilet_stand',
+  read_sofa: 'sofa_stand', read_chair: 'dining_stand',
 };
 
 /* ---- 四个动作 ---- */
@@ -6622,6 +6633,10 @@ const RESIDENT_ACTIONS = {
   bath_wash:       { name: '洗衣服',   dur: 12.6, need: null,    thought: '把换下的衣服拿去洗衣机洗',       doing: '用洗衣机洗衣服' },
   bath_hang:       { name: '晾衣服',   dur: 13.2, need: null,    thought: '洗好了，拿到阳台晾衣架上晾起来', doing: '在阳台晾衣服' },
   toilet:          { name: '上厕所',   dur: 6.4,  need: null,    thought: '去主卫上个厕所',                 doing: '上厕所中' },
+  /* —— 日常动作：窝在沙发或坐在餐椅上安静看书（偶尔翻页、点头） —— */
+  read:            { name: '看书',     dur: 0,    need: null,    thought: '找本书坐下看一会儿',             doing: '找书看中' },
+  read_sofa:       { name: '沙发看书', dur: 16.0, need: 'fun',   thought: '窝到沙发上翻几页书',             doing: '在沙发上看书' },
+  read_chair:      { name: '餐椅看书', dur: 16.0, need: 'fun',   thought: '坐到餐椅上看会儿书',             doing: '在餐椅上看书' },
 };
 /* 互动动作的随机时长与文案（在 updateResident 中用 interact.dur 覆盖默认 dur） */
 const INTERACT_DEFS = {
@@ -6787,6 +6802,54 @@ function buildResident(variant) {
   spoonGroup.add(mesh(new THREE.SphereGeometry(0.024, 12, 8), M_spoon, 0, -0.172, 0.004, 0.86, 1.28, 0.32));
   spoonGroup.visible = false;
 
+  // 摊开的精装书（看书时双手捧着）：左右两半朝读者微微折成 V 形，米色书页带细字行
+  const bookPageTex = makeSimTex(256, 352, (g, w, h) => {
+    g.fillStyle = '#fbf3df'; g.fillRect(0, 0, w, h);
+    const sg = g.createLinearGradient(0, 0, 26, 0);
+    sg.addColorStop(0, 'rgba(124,98,70,0.34)'); sg.addColorStop(1, 'rgba(124,98,70,0)');
+    g.fillStyle = sg; g.fillRect(0, 0, 26, h);
+    g.fillStyle = 'rgba(104,88,72,0.52)';
+    for (let y = 30, i = 0; y < h - 26; y += 14, i++) {
+      const lw = w * (0.58 + 0.28 * Math.abs(Math.sin(i * 1.7 + 0.6)));
+      g.fillRect(i % 2 ? 26 : 34, y, Math.min(lw, w - 52), i % 7 === 6 ? 2 : 4);
+    }
+  });
+  const bookCoverTex = makeSimTex(256, 352, (g, w, h) => {
+    const bg = g.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#c97057'); bg.addColorStop(0.55, '#b85f47'); bg.addColorStop(1, '#9f4b37');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    // 亚麻布纹
+    g.globalAlpha = 0.10;
+    for (let i = 0; i < 90; i++) { g.strokeStyle = i % 2 ? '#fff' : '#5f2a1e'; g.beginPath(); const y = i * 4 + 1; g.moveTo(0, y); g.lineTo(w, y + 2); g.stroke(); }
+    g.globalAlpha = 1;
+    // 米色细边框 + 小菱形书签纹 + 两条题签
+    g.strokeStyle = 'rgba(250,240,216,0.78)'; g.lineWidth = 4; g.strokeRect(22, 24, w - 44, h - 48);
+    g.strokeStyle = 'rgba(250,240,216,0.36)'; g.lineWidth = 2; g.strokeRect(31, 33, w - 62, h - 66);
+    g.save(); g.translate(w / 2, 128); g.rotate(Math.PI / 4); g.strokeStyle = 'rgba(250,240,216,0.86)'; g.lineWidth = 5; g.strokeRect(-25, -25, 50, 50); g.restore();
+    g.fillStyle = 'rgba(250,240,216,0.88)';
+    g.fillRect(68, 188, 120, 5); g.fillRect(84, 203, 88, 4);
+    g.fillStyle = 'rgba(250,240,216,0.55)'; g.fillRect(94, 286, 68, 3);
+  });
+  const M_bookPage = new THREE.MeshStandardMaterial({ map: bookPageTex, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: bookPageTex, emissiveIntensity: 0.26 });
+  const M_bookCream = mat(0xf2e7d0, { r: 0.9, ei: 0.24, eiCol: 0xd8c8a8 });
+  const M_bookCover = mat(0xc16b52, { r: 0.72, ei: 0.20, eiCol: 0x9a4f3d });   // 砖橘硬壳
+  const M_bookSpine = mat(0xa2503c, { r: 0.75, ei: 0.18, eiCol: 0x7d3c2d });
+  const M_bookCoverTex = new THREE.MeshStandardMaterial({ map: bookCoverTex, roughness: 0.8, metalness: 0, emissive: 0xffffff, emissiveMap: bookCoverTex, emissiveIntensity: 0.14 });
+  const bookGroup = new THREE.Group(); bookGroup.name = 'readBook'; bookGroup.visible = false;
+  bookGroup.rotation.order = 'YXZ';
+  for (const sx of [-1, 1]) {
+    const half = new THREE.Group();
+    half.add(mesh(new THREE.BoxGeometry(0.152, 0.212, 0.006), M_bookCover, 0, 0, -0.006));
+    const cv = new THREE.Mesh(new THREE.PlaneGeometry(0.146, 0.206), M_bookCoverTex); cv.position.set(0, 0, -0.0095); cv.rotation.y = Math.PI; half.add(cv);
+    half.add(mesh(new THREE.BoxGeometry(0.142, 0.200, 0.010), M_bookCream, 0, 0, 0));
+    const pg = new THREE.Mesh(new THREE.PlaneGeometry(0.136, 0.194), M_bookPage); pg.position.set(0, 0, 0.0056); half.add(pg);
+    half.position.set(sx * 0.073, 0, 0);
+    half.rotation.y = -sx * 0.13;      // 外侧书页朝读者微微翘起
+    bookGroup.add(half);
+  }
+  bookGroup.add(mesh(new THREE.BoxGeometry(0.024, 0.216, 0.020), M_bookSpine, 0, 0, -0.003));
+  root.add(bookGroup);
+
   // 平底锅 + 蒸汽（放灶台上，只烧饭做菜时显示）
   const M_pan = mat(0x2c2e31, { r: 0.5, m: 0.35, ei: 0.10 });
   const pan = new THREE.Group();
@@ -6821,7 +6884,7 @@ function buildResident(variant) {
     const m = new THREE.SpriteMaterial({ map: zzzTex, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
     const sp = new THREE.Sprite(m); sp.visible = false; sp.renderOrder = 1100; scene.add(sp); zzz.push(sp);
   }
-  const props = { bowl: bowlGroup, spoon: spoonGroup, pan, steam, zzz };
+  const props = { bowl: bowlGroup, spoon: spoonGroup, pan, steam, zzz, book: bookGroup };
 
   /* ================= 姿态 → 骨骼 ================= */
   const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qD = new THREE.Quaternion(), _qE = new THREE.Quaternion();
@@ -8411,6 +8474,34 @@ function poseToilet(t) {
   });
 }
 
+/* —— 日常动作姿态：坐在沙发或餐椅上双手捧书看（偶尔翻页、轻轻点头） —— */
+function poseReadBook(t, sofa) {
+  const br = Math.sin(t * 1.5), nod = Math.sin(t * 0.8);
+  const turn = mealKf(t, [[5.2, 0], [5.7, 1], [6.2, 1], [6.7, 0]]) + mealKf(t, [[11.2, 0], [11.7, 1], [12.2, 1], [12.7, 0]]);
+  const legs = sofa
+    ? { hipL: -1.48, hipR: -1.40, hipLz: 0.07, hipRz: -0.03, kneeL: 1.42, kneeR: 1.50 }
+    : { hipL: -1.50, hipR: -1.50, hipLz: 0.06, hipRz: -0.06, kneeL: 1.50, kneeR: 1.50 };
+  return Object.assign({}, RESIDENT_ZERO, legs, {
+    relFrame: true,
+    spineX: -0.11 - 0.02 * turn + 0.012 * br,          // 负=前倾，微微俯身看书
+    spineY: 0.05 * turn + 0.02 * nod,
+    spineZ: 0.012 * br,
+    headX: 0.34 + 0.03 * nod - 0.04 * turn,            // 低头看书
+    headY: 0.05 * Math.sin(t * 0.55) + 0.16 * turn,
+    headZ: 0.03 * Math.sin(t * 0.7),
+    armLx: -0.60 + 0.03 * br + 0.02 * turn,            // 双手捧书两侧（负=前抬，armLz 负=内收）
+    armLz: -1.00 - 0.04 * turn,
+    elbowL: -1.32 - 0.04 * br,
+    armRx: -0.60 - 0.06 * turn + 0.03 * br,            // 翻页时右手略微抬起
+    armRz: 1.00 + 0.05 * turn,
+    elbowR: -1.32 - 0.04 * br - 0.10 * turn,
+    bob: 0,
+    eye: 1,
+  });
+}
+function poseReadSofa(t) { return poseReadBook(t, true); }
+function poseReadChair(t) { return poseReadBook(t, false); }
+
 /* —— 动捕版动作：cook / eat / watch_tv 全身（或上半身）由 CMU 真人动捕驱动；sleep 仍为程序化姿态 —— */
 const MOCAP_EAT_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.50, hipR: -1.50, hipLz: 0.06, hipRz: -0.06, kneeL: 1.50, kneeR: 1.50 });
 const MOCAP_TV_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.48, hipR: -1.40, hipLz: 0.07, hipRz: -0.03, kneeL: 1.42, kneeR: 1.50, armLx: -0.22, armLz: -0.26, elbowL: -0.62, armRx: -0.22, armRz: 0.26, elbowR: -0.62 });
@@ -8420,6 +8511,8 @@ function poseForAction(id, t) {
   if (id === 'bath_wash') return poseWash(t);
   if (id === 'bath_hang') return poseHang(t);
   if (id === 'toilet') return poseToilet(t);
+  if (id === 'read_sofa') return poseReadSofa(t);
+  if (id === 'read_chair') return poseReadChair(t);
   if (id === 'meal_fridge') return poseMealFridge(t);
   if (id === 'meal_oven') return poseMealOven(t);
   if (id === 'meal_stove') return { mocap: 'cook', t: t * 1.08, base: RESIDENT_ZERO, bob: 0 };
@@ -8471,12 +8564,27 @@ function showResidentProps(id) {
   P.bowl.visible = id === 'eat';
   P.spoon.visible = id === 'eat';
   P.pan.visible = (id === 'cook' || id === 'meal_stove' || id === 'meal_take');
+  P.book.visible = (id === 'read_sofa' || id === 'read_chair');
 }
 function hideResidentProps() {
   const P = resident.props;
-  P.bowl.visible = false; P.spoon.visible = false; P.pan.visible = false;
+  P.bowl.visible = false; P.spoon.visible = false; P.pan.visible = false; P.book.visible = false;
   for (const s of P.steam) s.visible = false;
   for (const s of P.zzz) s.visible = false;
+}
+/* 书本每帧放在双手之间：书页朝向自己、略向上仰 */
+const _bkL = new THREE.Vector3(), _bkR = new THREE.Vector3();
+function placeReadBook(R, t, visible) {
+  const bk = R.props && R.props.book; if (!bk) return;
+  bk.visible = !!visible;
+  if (!visible || !R.rig.ready) return;
+  const B = R.rig.bones; if (!B.LeftHand || !B.RightHand) return;
+  R.rig.root.updateMatrixWorld(true);
+  B.LeftHand.getWorldPosition(_bkL); B.RightHand.getWorldPosition(_bkR);
+  _bkL.add(_bkR).multiplyScalar(0.5);
+  R.rig.root.worldToLocal(_bkL);
+  bk.position.copy(_bkL);
+  bk.rotation.set(-0.42, Math.PI, 0.045 * Math.sin(t * 0.9));
 }
 
 /* ---------- 路径：图上的 BFS ---------- */
@@ -9378,10 +9486,21 @@ function snapToStand(id) {
   sim.node = RESIDENT_STAND_NODE[id] || 'fridge_stand'; sim.offNode = false; sim.onEdge = null;
 }
 
+const readState = { last: null };
+function startReadAction() {
+  // 沙发 / 餐椅随机挑一处；连续两次尽量换地方，更有生活感
+  let pick;
+  if (readState.last && Math.random() < 0.75) pick = readState.last === 'read_sofa' ? 'read_chair' : 'read_sofa';
+  else pick = Math.random() < 0.5 ? 'read_sofa' : 'read_chair';
+  readState.last = pick;
+  startAction(pick);
+}
+
 function startAction(id, fromChain) {
   if (interact.active && !interact._starting) endInteraction(true);
   if (id === 'meal') { startMealChain(); return; }
   if (id === 'bath') { startBathChain(); return; }
+  if (id === 'read') { startReadAction(); return; }
   const act = RESIDENT_ACTIONS[id]; if (!act) return;
   if (!fromChain) { sim.chain = null; resetMeal(); resetDailyFx(false); }
   if (sim.state === 'walk' && sim.onEdge) {
@@ -9446,9 +9565,9 @@ function beginSettleDown(id) {
   const sp = RESIDENT_SPOTS[id], p = sp.poseW;
   sim.action = id;
   sim.state = 'settle'; sim.t = 0;
-  if (id === 'eat' || id === 'meal_table_eat') {
-    // 吃饭（独立吃饭 / 做饭链端到餐桌）：① 椅后拉开餐椅并后撤一步 → ② 绕到椅前 → ③ 坐下 → ④ 连人带椅滑回桌边
-    // 做饭链里端盘子那一步：左手扶椅背、右手端盘，坐下后开吃，吃完起身推回餐椅
+  if (id === 'eat' || id === 'meal_table_eat' || id === 'read_chair') {
+    // 吃饭（独立吃饭 / 做饭链端到餐桌 / 坐下看书）：① 椅后拉开餐椅并后撤一步 → ② 绕到椅前 → ③ 坐下 → ④ 连人带椅滑回桌边
+    // 做饭链里端盘子那一步：左手扶椅背、右手端盘，坐下后开吃（看书则坐定后捧书），完事起身推回餐椅
     const C = eatChoreo();
     const isMeal = id === 'meal_table_eat';
     const pullDur = 0.92, walkDur = polyPathDur(C.pathBack, 1.02), sitDur = 0.58, scootDur = 0.30;
@@ -9509,8 +9628,8 @@ function beginSettleUp(next) {
   const id = sim.action, sp = RESIDENT_SPOTS[id], a = sp.standW;
   const endT = sim.t;
   sim.state = 'settle'; sim.t = 0;
-  if (id === 'eat' || id === 'meal_table_eat') {
-    // 吃完：① 连人带椅滑出 → ② 起身站到椅前 → ③ 绕回椅后 → ④ 把椅子推回桌边（顺势站回原位）
+  if (id === 'eat' || id === 'meal_table_eat' || id === 'read_chair') {
+    // 吃完 / 看完书：① 连人带椅滑出 → ② 起身站到椅前 → ③ 绕回椅后 → ④ 把椅子推回桌边（顺势站回原位）
     const C = eatChoreo();
     const isMeal = id === 'meal_table_eat';
     const scootDur = 0.30, standDur = 0.58, walkDur = polyPathDur(C.pathFront, 1.02), pushDur = 0.92;
@@ -9597,6 +9716,7 @@ function finishAction() {
   else if (id === 'bath_shower') addMoodlet('bath', { emoji: '🛁', label: '洗了个舒服的热水澡', weight: 3, emotion: 'happy', dur: 80 });
   else if (id === 'bath_hang') addMoodlet('laundry', { emoji: '👚', label: '衣服晾好啦，香喷喷', weight: 2, emotion: 'happy', dur: 70 });
   else if (id === 'toilet') addMoodlet('toilet', { emoji: '😌', label: '上完厕所一身轻松', weight: 1, emotion: 'relaxed', dur: 40 });
+  else if (id === 'read_sofa' || id === 'read_chair') addMoodlet('read', { emoji: '📖', label: '安静看了会儿书', weight: 2, emotion: 'relaxed', dur: 65 });
   // —— 动作链：还有下一步就接着走 ——
   if (sim.chain && sim.chain.length) {
     if (id === 'meal_stove') meal.panDirty = true;
@@ -9618,6 +9738,13 @@ function finishAction() {
     beginSettleUp(() => {
       if (sim.auto) decideNext();
       else { sim.thought = '上完厕所啦，等你安排'; }
+    });
+    return;
+  }
+  if (id === 'read_sofa' || id === 'read_chair') {
+    beginSettleUp(() => {
+      if (sim.auto) decideNext();
+      else { sim.thought = '书看完啦，等你安排'; }
     });
     return;
   }
@@ -9650,12 +9777,15 @@ function decideNext() {
     interact.actsSince++;
     if (tryStartInteraction()) return;
   }
-  // 偶发的日常动作：按随机冷却 + 概率去洗澡（连带洗衣服、晾衣服）或上厕所
+  // 偶发的日常动作：按随机冷却 + 概率去洗澡（连带洗衣服、晾衣服）、上厕所，或坐下来看书
   if (sim.auto) {
     const now = performance.now();
     if (now >= daily.autoReadyAt && Math.random() < 0.20) {
       daily.autoReadyAt = now + 55000 + Math.random() * 40000;
-      if (Math.random() < 0.56) startBathChain(); else startAction('toilet');
+      const dr = Math.random();
+      if (dr < 0.40) startBathChain();
+      else if (dr < 0.62) startAction('toilet');
+      else startReadAction();
       return;
     }
   }
@@ -9753,6 +9883,8 @@ function updateResidentFx(now) {
     const sc = (0.10 + u * 0.09) * CC_SCALE; sp.scale.set(sc, sc, 1);
     sp.material.opacity = Math.sin(Math.PI * u) * 0.95;
   }
+  const reading = (sim.state === 'act' && (sim.action === 'read_sofa' || sim.action === 'read_chair'));
+  placeReadBook(resident, t, reading);
   updateMealFx(now);
   updateDailyFx(now);
 }
@@ -9763,6 +9895,7 @@ function syncResidentUI() {
   let actId = rawAct;
   if (rawAct && rawAct.indexOf('meal_') === 0) actId = 'meal';
   else if (rawAct && rawAct.indexOf('bath_') === 0) actId = 'bath';
+  else if (rawAct && rawAct.indexOf('read_') === 0) actId = 'read';
   const mood = getMoodState();
   const moodSig = [mood.id, mood.score, mood.chips.map(c => c.id + ':' + c.label).join(','), mood.extra].join(':');
   const sig = [sim.state, rawAct, sim.thought, sim.auto ? 1 : 0, sim.needs.energy, sim.needs.hunger, sim.needs.fun, sim.settle ? sim.settle.dir : '', moodSig].join('|');
@@ -10237,6 +10370,7 @@ const LL_DAILY_HOLD = {
   toilet:      { x: X(3795), z: Z(4460), yaw: Math.PI / 2 },   // 主卫门外等
   bath_wash:   { x: X(8040), z: Z(1385), yaw: 0.95 },   // 阳台南侧偏后看洗衣机
   bath_hang:   { x: X(7615), z: Z(1288), yaw: Math.PI / 2 },   // 晾衣架旁看
+  read_chair:  { x: X(6780), z: Z(3870), yaw: -Math.PI / 2 },  // 餐桌旁站着陪她（看书时 LL 不坐下）
 };
 const LL_EAT_DX = 1.034;        // 第二张北侧餐椅（6844.5,4114）相对第一张的横向位移
 const LL_SLEEP_DZ = -0.32;      // 床面横向（世界 z）
@@ -10284,6 +10418,7 @@ function updateLL(now) {
     } else if (act === 'eat' || (act === 'meal_table_eat' && target.state !== 'walk')) { ox = LL_EAT_DX; oz = 0; }
     else if (act === 'sleep') { ox = 0; oz = LL_SLEEP_DZ; }
     else if (act === 'watch_tv') { ox = 0; oz = LL_TV_DZ; }
+    else if (act === 'read_sofa') { ox = 0; oz = LL_TV_DZ; }   // 沙发看书时也并排窝在沙发上（自己捧一本）
     else if (act === 'cook' || act.indexOf('meal_') === 0) {
       const lx = -0.52, lz = 0.0;
       ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
@@ -10329,6 +10464,7 @@ function updateLL(now) {
   const showEat = (target.state === 'act') && (act === 'eat' || act === 'meal_table_eat');
   const hideSpoon = interAct && interact.type === 'eat' && !!interact._llG;
   R.props.bowl.visible = showEat; R.props.spoon.visible = showEat && !hideSpoon;
+  placeReadBook(R, now * 0.001, !holdSpot && target.state === 'act' && act === 'read_sofa');
   _llInfo.x = outX; _llInfo.z = outZ; _llInfo.yaw = outYaw; _llInfo.action = act; _llInfo.state = target.state;
 }
 window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist;
