@@ -384,7 +384,7 @@ const CX = 5675, CY = 4150;     // 平面图中心（pt），映射到世界原�
 const X = (x) => (x - CX) * S;
 const Z = (y) => (y - CY) * S;
 /* 日常动作可动部件引用（主卫马桶盖 / 洗衣机门与滚筒 / 小米电动晾衣架升降；由住户日常动作驱动） */
-const DAILY_FX = { toilet: null, washer: null, rack: null, racks: [] };
+const DAILY_FX = { toilet: null, toiletGuest: null, washer: null, rack: null, racks: [] };
 const WALL_H = 1.3;             // 剖切墙高（米）
 const CAP_T  = 0.012;
 
@@ -3766,85 +3766,8 @@ function addRealToilet(cx, cy, rotY) {
   // 花洒（靠上墙）
   CYL(4820, 1610, 10, 0.03, matFrame, 1.05, 12);
   CYL(4820, 1610, 8, 0.9, matFrame, 0.1, 10);
-  // 马桶（真实连体陶瓷坐便器：水箱靠东墙、朝西；底座/碗体/座圈/盖板/水箱/双键冲水/金属铰链）
-  {
-    const tG = new THREE.Group();
-    tG.position.set(X(5206.7), 0.02, Z(2435));
-    tG.rotation.y = -Math.PI / 2;            // 局部 +Z 朝西（房间内），+X 沿墙朝南
-    scene.add(tG);
-    const porcelain = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.14, metalness: 0.02 });
-    const satin = new THREE.MeshStandardMaterial({ color: 0xfbfaf6, roughness: 0.26, metalness: 0.01 });
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xc9cdd1, roughness: 0.16, metalness: 0.9 });
-    const seam = M(0x8f8c86, { r: 0.8 });
-    const add = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; tG.add(m); return m; };
-    // 圆角矩形 / 椭圆平面轮廓
-    const rr = (w, h, r) => {
-      const s = new THREE.Shape(), x0 = -w / 2, y0 = -h / 2, x1 = w / 2, y1 = h / 2;
-      s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0); s.quadraticCurveTo(x1, y0, x1, y0 + r);
-      s.lineTo(x1, y1 - r); s.quadraticCurveTo(x1, y1, x1 - r, y1);
-      s.lineTo(x0 + r, y1); s.quadraticCurveTo(x0, y1, x0, y1 - r);
-      s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
-      return s;
-    };
-    const oval = (rx, rz) => { const s = new THREE.Shape(); s.absellipse(0, 0, rx, rz, 0, Math.PI * 2, false, 0); return s; };
-    // 平面轮廓竖向挤出（y 从 base 起）
-    const extrudeUp = (shape, thickness, base, zc, mat, holes = []) => {
-      shape.holes = holes;
-      const g = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 40 });
-      g.rotateX(-Math.PI / 2);
-      return add(new THREE.Mesh(g, mat), 0, base, zc);
-    };
-
-    // 1) 后背落地陶瓷柱（承托水箱，与座体连成一体）
-    extrudeUp(rr(0.30, 0.27, 0.075), 0.405, 0.0, 0.175, porcelain);
-    // 2) 碗体 + 底座（车削轮廓，前后拉长成椭圆）+ 碗口圆润包边
-    {
-      const prof = [[0.001, 0.0], [0.132, 0.0], [0.138, 0.012], [0.130, 0.035], [0.132, 0.08], [0.146, 0.17], [0.168, 0.27], [0.190, 0.34], [0.202, 0.384], [0.201, 0.398], [0.188, 0.406]];
-      const bg = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p[0], p[1])), 44);
-      bg.scale(1, 1, 1.24);
-      add(new THREE.Mesh(bg, porcelain), 0, 0, 0.445);
-      const rg = new THREE.TorusGeometry(0.193, 0.013, 10, 52);
-      rg.rotateX(Math.PI / 2); rg.scale(1, 1, 1.24);
-      add(new THREE.Mesh(rg, satin), 0, 0.405, 0.445);
-    }
-    // 3) 座圈（椭圆环）+ 闭合盖板（双层椭圆鼓面 + 细压线）
-    {
-      const seatHole = new THREE.Path(); seatHole.absellipse(0, 0, 0.112, 0.152, 0, Math.PI * 2, true, 0);
-      extrudeUp(oval(0.182, 0.225), 0.020, 0.410, 0.448, satin, [seatHole]);
-      extrudeUp(oval(0.184, 0.227), 0.018, 0.431, 0.450, satin);
-      extrudeUp(oval(0.171, 0.213), 0.012, 0.449, 0.450, porcelain);
-      const ringG = new THREE.TorusGeometry(0.150, 0.0028, 6, 52);
-      ringG.rotateX(Math.PI / 2); ringG.scale(1, 1, 1.32);
-      add(new THREE.Mesh(ringG, satin), 0, 0.461, 0.450);
-    }
-    // 4) 座圈 / 盖板金属铰链（两只拉丝铬件）
-    for (const hx of [-0.088, 0.088]) {
-      const hg = new THREE.CylinderGeometry(0.015, 0.015, 0.058, 14); hg.rotateZ(Math.PI / 2);
-      add(new THREE.Mesh(hg, chrome), hx, 0.436, 0.226);
-      const cap = new THREE.CylinderGeometry(0.019, 0.019, 0.010, 14); cap.rotateZ(Math.PI / 2);
-      add(new THREE.Mesh(cap, chrome), hx, 0.436, 0.218);
-    }
-    // 5) 水箱（竖向圆角陶瓷箱体 + 正面微凸饰板 + 两层圆角箱盖 + 盖下阴影缝）
-    {
-      const tg = new THREE.ExtrudeGeometry(rr(0.50, 0.43, 0.045), { depth: 0.155, bevelEnabled: false, curveSegments: 24 });
-      add(new THREE.Mesh(tg, porcelain), 0, 0.615, 0.020);              // y 0.40→0.83
-      const pf = new THREE.ExtrudeGeometry(rr(0.40, 0.30, 0.035), { depth: 0.014, bevelEnabled: false, curveSegments: 24 });
-      add(new THREE.Mesh(pf, porcelain), 0, 0.610, 0.175);              // 正面饰板 z 0.175→0.189
-      extrudeUp(rr(0.548, 0.195, 0.045), 0.026, 0.830, 0.100, porcelain);
-      extrudeUp(rr(0.518, 0.172, 0.040), 0.016, 0.856, 0.100, satin);
-      add(new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.004, 0.16), seam), 0, 0.830, 0.100);
-    }
-    // 6) 顶部双按键冲水（镀铬底座 + 外圈 + 白色按键 + 中缝分隔）
-    {
-      const baseC = new THREE.CylinderGeometry(0.036, 0.038, 0.006, 26);
-      add(new THREE.Mesh(baseC, chrome), 0, 0.875, 0.100);
-      const ring = new THREE.TorusGeometry(0.030, 0.0055, 8, 28); ring.rotateX(Math.PI / 2);
-      add(new THREE.Mesh(ring, chrome), 0, 0.881, 0.100);
-      const btn = new THREE.CylinderGeometry(0.026, 0.026, 0.009, 24);
-      add(new THREE.Mesh(btn, satin), 0, 0.880, 0.100);
-      add(new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.003, 0.050), chrome), 0, 0.885, 0.100);
-    }
-  }
+  // 马桶（真实连体陶瓷坐便器，复用 addRealToilet：水箱靠东墙、朝西，盖板可随如厕动作掀开）
+  DAILY_FX.toiletGuest = addRealToilet(5206.7, 2435, -Math.PI / 2);
 }
 /* ================= 干区（洗手台 · 红胡桃抽屉柜 + 米色哑光一体台盆 + 亚光金龙头，不带镜子） ================= */
 {
@@ -6595,6 +6518,27 @@ const RESIDENT_SPOTS = {
     label: '主卫马桶', stand: { x: 3364, y: 4190, yaw: 0 },                    // 马桶前方（北侧），朝南面对马桶
     pose: { x: 3364, y: 4443, yaw: Math.PI, rootY: RESIDENT_TOILET_ROOT },     // 坐上座圈，面朝北
   },
+  /* —— 每个房间都去活动：次卧小憩 / 次卧飘窗看风景 / 次卫如厕 / 干区洗手 / 衣帽间挑衣服 —— */
+  second_nap: {
+    label: '次卧床', stand: { x: 3600, y: 2992, yaw: Math.PI },                // 次卧床南侧，朝北面对床沿
+    pose: { x: 3892, y: 2372.5, yaw: Math.PI / 2, pitch: -Math.PI / 2, rootY: RESIDENT_BED_Y - 0.02 },  // 仰躺在次卧床被面上，头朝西侧床头
+  },
+  second_window: {
+    label: '次卧飘窗', stand: { x: 3620, y: 1715, yaw: Math.PI },              // 北侧飘窗前，朝北看窗外
+    pose: { x: 3620, y: 1715, yaw: Math.PI, rootY: 0 },
+  },
+  toilet_guest: {
+    label: '次卫马桶', stand: { x: 4720, y: 2435, yaw: Math.PI / 2 },          // 次卫马桶前方（西侧），朝东面对马桶
+    pose: { x: 4980, y: 2435, yaw: -Math.PI / 2, rootY: RESIDENT_TOILET_ROOT }, // 坐上座圈，面朝西（背靠东墙水箱）
+  },
+  dry_wash: {
+    label: '干区洗手台', stand: { x: 4740, y: 3097, yaw: Math.PI / 2 },        // 干区台盆前，朝东面对台盆
+    pose: { x: 4740, y: 3097, yaw: Math.PI / 2, rootY: 0 },
+  },
+  closet_shop: {
+    label: '衣帽间衣柜', stand: { x: 4780, y: 6100, yaw: -Math.PI / 2 },       // 衣帽间过道，朝西面对开放挂衣格
+    pose: { x: 4780, y: 6100, yaw: -Math.PI / 2, rootY: 0 },
+  },
   /* —— 日常动作：坐在沙发 / 餐椅上看书 —— */
   read_sofa: {
     label: '客厅沙发', stand: { x: 7002, y: 2615, yaw: -Math.PI / 2 },         // 同看电视台位：茶几与沙发之间
@@ -6620,6 +6564,7 @@ const RESIDENT_STAND_NODE = {
   meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
   meal_table_eat: 'dining_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
   bath_shower: 'shower_stand', bath_wash: 'balcony_washer_stand', bath_hang: 'balcony_rack_stand', toilet: 'toilet_stand',
+  second_nap: 'second_bedside', second_window: 'second_window', toilet_guest: 'guest_toilet_stand', dry_wash: 'dry_wash_stand', closet_shop: 'closet_stand',
   read_sofa: 'sofa_stand', read_chair: 'dining_stand', phone_sofa: 'sofa_stand', call_talk: 'chat_stand',
 };
 
@@ -6645,6 +6590,12 @@ const RESIDENT_ACTIONS = {
   bath_wash:       { name: '洗衣服',   dur: 12.6, need: null,    thought: '把换下的衣服拿去洗衣机洗',       doing: '用洗衣机洗衣服' },
   bath_hang:       { name: '晾衣服',   dur: 13.2, need: null,    thought: '洗好了，拿到阳台晾衣架上晾起来', doing: '在阳台晾衣服' },
   toilet:          { name: '上厕所',   dur: 6.4,  need: null,    thought: '去主卫上个厕所',                 doing: '上厕所中' },
+  /* —— 每个房间都去活动：次卧小憩 / 次卧窗边看风景 / 次卫如厕 / 干区洗手 / 衣帽间挑衣服 —— */
+  second_nap:      { name: '次卧小憩', dur: 11.5, need: 'energy', thought: '去次卧躺一会儿，小憩一下',       doing: '在次卧床上小憩' },
+  second_window:   { name: '次卧看窗', dur: 9.0,  need: 'fun',    thought: '去次卧飘窗看看窗外',             doing: '在次卧窗边看风景' },
+  toilet_guest:    { name: '次卫上厕所', dur: 6.4, need: null,    thought: '去次卫上个厕所',                 doing: '在次卫上厕所' },
+  dry_wash:        { name: '干区洗手', dur: 8.5,  need: null,    thought: '去干区洗手台洗个手',             doing: '在干区洗手台洗手' },
+  closet_shop:     { name: '衣帽间挑衣', dur: 9.8, need: 'fun',   thought: '去衣帽间挑挑今天穿什么',         doing: '在衣帽间挑衣服' },
   /* —— 日常动作：窝在沙发或坐在餐椅上安静看书（偶尔翻页、点头） —— */
   read:            { name: '看书',     dur: 0,    need: null,    thought: '找本书坐下看一会儿',             doing: '找书看中' },
   read_sofa:       { name: '沙发看书', dur: 16.0, need: 'fun',   thought: '窝到沙发上翻几页书',             doing: '在沙发上看书' },
@@ -6699,6 +6650,23 @@ const RESIDENT_NODES = {
   balcony_center: [7830, 1330],
   balcony_rack_stand: [7830, 1275],
   balcony_washer_stand: [8365, 1286],
+  /* —— 次卧（门 → 室内 → 床边 / 东侧过道 → 北飘窗） —— */
+  second_door:    [3975, 3510],
+  second_entry:   [4090, 3090],
+  second_bedside: [3600, 2992],
+  second_east:    [4110, 2240],
+  second_ne:      [4095, 1825],
+  second_window:  [3620, 1715],
+  /* —— 次卫 / 干区（过道门槛 → 干区 → 次卫门 → 马桶前；干区洗手台） —— */
+  dry_door:       [4640, 3500],
+  dry_hall:       [4620, 3097],
+  dry_wash_stand: [4740, 3097],
+  guest_bath_door:[4597, 2725],
+  guest_toilet_stand: [4720, 2435],
+  /* —— 衣帽间（过道 → 衣帽间门 → 过道 → 开放挂衣格前） —— */
+  closet_door:    [4628, 4176],
+  closet_aisle:   [4740, 5050],
+  closet_stand:   [4780, 6100],
 };
 const RESIDENT_EDGES = [
   ['living_n', 'hall_mouth'], ['living_n', 'dining_stand'], ['living_n', 'sofa_n'],
@@ -6718,6 +6686,14 @@ const RESIDENT_EDGES = [
   ['sofa_n', 'living_ne'], ['living_ne', 'balcony_door'], ['balcony_door', 'balcony_center'],
   ['balcony_center', 'balcony_rack_stand'], ['balcony_center', 'balcony_washer_stand'],
   ['balcony_rack_stand', 'balcony_washer_stand'],
+  /* 次卧：走廊 → 南墙门 → 室内；床边 / 东侧过道 → 飘窗 */
+  ['corridor', 'second_door'], ['second_door', 'second_entry'], ['second_entry', 'second_bedside'],
+  ['second_entry', 'second_east'], ['second_east', 'second_ne'], ['second_ne', 'second_window'],
+  /* 干区 + 次卫：过道 → 干区门槛 → 干区 → 次卫门 → 马桶前；干区洗手台 */
+  ['corridor', 'dry_door'], ['dry_door', 'dry_hall'], ['dry_hall', 'dry_wash_stand'],
+  ['dry_hall', 'guest_bath_door'], ['guest_bath_door', 'guest_toilet_stand'],
+  /* 衣帽间：走廊 → 衣帽间门 → 过道 → 开放挂衣格前 */
+  ['corridor', 'closet_door'], ['closet_door', 'closet_aisle'], ['closet_aisle', 'closet_stand'],
 ];
 const RESIDENT_NODE_W = {};
 for (const k in RESIDENT_NODES) RESIDENT_NODE_W[k] = { x: X(RESIDENT_NODES[k][0]), z: Z(RESIDENT_NODES[k][1]) };
@@ -6755,6 +6731,7 @@ const CC_HIP_BASE  = 0.944;   // GLB Hips 关节离地高度（米）
 const CC_FOOT_BASE = 0.26;    // 高跟鞋带来的常态脚背下压角（弧度）
 const CC_ARM_ADDUCT = 0.30;   // A-pose → 手臂自然下垂的内收角
 const CC_GLB_URL = document.documentElement.getAttribute('data-cc-glb') || 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/B2Tpb5f6KotHBUxB1PeccjyHnFf';
+let POSE_REF_Q = null;   // 程序化姿态的统一参考系：CC 骨骼载入时的根朝向（两套骨架共用，避免 LL 载入时 root 未转导致手臂坐标轴错位）
 const CC_BONE_NAMES = ['Hips','Spine','Spine01','Spine02','neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand',
   'RightShoulder','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
 /* ---------- 人物换装：Quaternius Universal Base Characters（UBC，Superhero 女性素体 + 官方发型 + 程序化服装）
@@ -6965,13 +6942,20 @@ function buildResident(variant) {
   /* ================= 姿态 → 骨骼 ================= */
   const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qD = new THREE.Quaternion(), _qE = new THREE.Quaternion();
   const _AX = new THREE.Vector3(1, 0, 0), _AY = new THREE.Vector3(0, 1, 0), _AZ = new THREE.Vector3(0, 0, 1);
+  /* 非 relFrame 程序化姿态统一用 CC 载入时的参考根朝向（R0·pwRel）；LL 载入时 root 朝向为 0，直接用自己的 pw 会让手臂坐标轴转 90° */
+  function buildPwCanon(R) {
+    if (R.pwCanon || !POSE_REF_Q || !R.pwRel || !R.pwRel.LeftArm) return;
+    R.pwCanon = {};
+    for (const nm of CC_BONE_NAMES) if (R.pwRel[nm]) R.pwCanon[nm] = POSE_REF_Q.clone().multiply(R.pwRel[nm]);
+  }
   function applyCCPose(p) {
     const B = rig.ccBones, R = rig.rest;
     if (!B.Spine) return;
     // 先把所有骨骼复位到静止姿态，程序化动作再从干净状态叠加（避免残留动捕姿态）
     for (const nm of CC_BONE_NAMES) { const b = B[nm]; if (b) b.quaternion.copy(R.q0[nm]); }
     if (B.Hips && rig.restHipsPos) B.Hips.position.copy(rig.restHipsPos);
-    const F = (p.relFrame && R.pwRel) ? R.pwRel : R.pw;
+    buildPwCanon(R);
+    const F = (p.relFrame && R.pwRel) ? R.pwRel : (R.pwCanon || R.pw);
     const set = (name, rx, ry, rz, arm) => {
       const b = B[name]; if (!b) return;
       _qA.setFromAxisAngle(_AX, rx || 0); _qB.setFromAxisAngle(_AY, ry || 0); _qC.setFromAxisAngle(_AZ, rz || 0);
@@ -7422,6 +7406,7 @@ function buildResident(variant) {
         rig.glbMeshes.push(o);
       }
     });
+    if (!IS_LL && !POSE_REF_Q) POSE_REF_Q = root.getWorldQuaternion(new THREE.Quaternion()).clone();
     const _qrRest0 = new THREE.Quaternion(); root.getWorldQuaternion(_qrRest0).invert();
     const _ccB = rig.ubcMode ? rig.ccBones : rig.bones;
     for (const nm of CC_BONE_NAMES) {
@@ -8919,6 +8904,51 @@ function poseToilet(t) {
   });
 }
 
+/* —— 次卧小憩：仰躺在次卧床被面上，闭眼轻呼吸（复用已验证的躺姿，只把眼睛闭上） —— */
+function poseNapSecond(t) {
+  const p = poseSleep(t);
+  p.eye = 0.07;
+  return p;
+}
+
+/* —— 次卧飘窗看风景：站在飘窗前眺望，头缓缓左右打量，偶尔抬右手指一指窗外 —— */
+function poseWindow(t) {
+  const br = Math.sin(t * 1.7), look = Math.sin(t * 0.55), scan = Math.sin(t * 0.34 + 0.8);
+  const point = mealKf(t, [[2.4, 0], [2.9, 1], [3.8, 1], [4.5, 0], [6.3, 0], [6.8, 1], [7.5, 1], [8.2, 0]]);
+  return { spineX: 0.02 + 0.01 * br - 0.035 * point, spineY: 0.06 * scan, spineZ: 0.015 * look,
+    headX: -0.08 + 0.025 * Math.sin(t * 0.8) - 0.04 * point, headY: 0.38 * look, headZ: 0.05 * scan,
+    hipL: -0.03, hipR: 0.02, hipLz: 0.04, hipRz: -0.04, kneeL: 0.04, kneeR: 0.03,
+    armLx: 0.03 * br, armLz: -0.22, elbowL: -0.20,
+    armRx: -0.03 * br + 0.52 * point, armRz: 0.22 - 0.48 * point, elbowR: -0.20 + 0.24 * point,
+    gripL: 0.55, gripR: 0.55 + 0.12 * point, bob: 0.004 * br };
+}
+
+/* —— 干区洗手台洗手：微俯身，双手放在台盆上方轻轻搓洗，偶尔冲一下水 —— */
+function poseDryWash(t) {
+  const br = Math.sin(t * 1.5);
+  const rub = Math.sin(t * 6.4), rub2 = Math.sin(t * 6.4 + 1.1);
+  const reach = mealKf(t, [[3.6, 0], [4.0, 1], [4.6, 1], [5.0, 0]]);
+  return { spineX: -0.16 - 0.025 * reach + 0.008 * br, spineY: 0.025 * rub, spineZ: 0.01 * br,
+    headX: 0.30 + 0.02 * rub2, headY: 0.03 * Math.sin(t * 0.7), headZ: 0.02 * rub,
+    hipL: -0.08, hipR: -0.05, hipLz: 0.05, hipRz: -0.05, kneeL: 0.11, kneeR: 0.08,
+    armLx: 0.78 + 0.05 * rub, armLz: 0.34, elbowL: 0.82 + 0.12 * rub,
+    armRx: 0.78 - 0.05 * rub + 0.08 * reach, armRz: -0.36 - 0.06 * reach, elbowR: 0.82 - 0.12 * rub + 0.14 * reach,
+    gripL: 0.48 + 0.10 * rub, gripR: 0.48 - 0.10 * rub, bob: 0.004 * br };
+}
+
+/* —— 衣帽间挑衣服：站在开放挂衣格前，一手托下巴琢磨、一手伸出去翻看衣服 —— */
+function poseCloset(t) {
+  const br = Math.sin(t * 1.6);
+  const reach = mealKf(t, [[1.4, 0], [2.0, 1], [3.7, 1], [4.3, 0], [5.6, 0], [6.2, 1], [8.2, 1], [9.0, 0]]);
+  const sway = Math.sin(t * 0.6);
+  return { spineX: 0.02 - 0.06 * reach + 0.01 * br, spineY: 0.08 * sway + 0.07 * reach, spineZ: 0.02 * Math.sin(t * 0.5),
+    headX: 0.10 + 0.045 * Math.sin(t * 0.8) - 0.02 * reach, headY: 0.20 * sway + 0.12 * reach, headZ: 0.08 * Math.sin(t * 0.7),
+    hipL: -0.03, hipR: 0.03, hipLz: 0.05, hipRz: -0.04, kneeL: 0.03, kneeR: 0.04,
+    armLx: 0.04 * br, armLz: -0.26, elbowL: -0.20, gripL: 0.55,
+    armRx: 0.10 + 0.58 * reach, armRz: 0.25 - 0.50 * reach, elbowR: -0.14 + 0.68 * reach,
+    twistR: -1.05 * reach, gripR: 0.55 + 0.34 * reach, bob: 0.004 * br };
+}
+
 /* —— 日常动作姿态：坐在沙发或餐椅上双手捧书看（偶尔翻页、轻轻点头） —— */
 function poseReadBook(t, sofa) {
   const br = Math.sin(t * 1.5), nod = Math.sin(t * 0.8);
@@ -9011,6 +9041,11 @@ function poseForAction(id, t) {
   if (id === 'bath_wash') return poseWash(t);
   if (id === 'bath_hang') return poseHang(t);
   if (id === 'toilet') return poseToilet(t);
+  if (id === 'toilet_guest') return poseToilet(t);
+  if (id === 'second_nap') return poseNapSecond(t);
+  if (id === 'second_window') return poseWindow(t);
+  if (id === 'dry_wash') return poseDryWash(t);
+  if (id === 'closet_shop') return poseCloset(t);
   if (id === 'read_sofa') return poseReadSofa(t);
   if (id === 'read_chair') return poseReadChair(t);
   if (id === 'phone_sofa') return posePhone(t);
@@ -9589,7 +9624,21 @@ const daily = {
   hung: [false, false, false, false],
   drumAngle: 0,
   lastNow: 0,
+  deck: null, cycled: false,
 };
+/* 日常房间轮换：第一轮按顺序把每个房间都走一遍（次卧/次卫优先），之后每轮洗牌，保证每个房间都有活动痕迹 */
+const DAILY_ROOM_CYCLE = ['second_nap', 'toilet_guest', 'bath', 'second_window', 'dry_wash', 'closet_shop', 'toilet', 'read', 'phone_sofa', 'call_talk'];
+function nextDailyAction() {
+  if (!daily.deck || !daily.deck.length) {
+    if (!daily.cycled) { daily.deck = DAILY_ROOM_CYCLE.slice(); daily.cycled = true; }
+    else {
+      const d = DAILY_ROOM_CYCLE.slice();
+      for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const tmp = d[i]; d[i] = d[j]; d[j] = tmp; }
+      daily.deck = d;
+    }
+  }
+  return daily.deck.shift();
+}
 
 function buildDailyProps() {
   const pm = (color, r, ei) => {
@@ -9759,6 +9808,7 @@ function resetDailyFx(clearHang) {
   if (DAILY_FX.washer) { DAILY_FX.washer.doorPivot.rotation.y = 0; DAILY_FX.washer.ledMat.emissiveIntensity = 0; DAILY_FX.washer.drumG.rotation.x = 0; }
   daily.drumAngle = 0;
   if (DAILY_FX.toilet && DAILY_FX.toilet.lid) DAILY_FX.toilet.lid.rotation.x = 0;
+  if (DAILY_FX.toiletGuest && DAILY_FX.toiletGuest.lid) DAILY_FX.toiletGuest.lid.rotation.x = 0;
   P.flush.group.visible = false;
   for (const m of P.flush.mats) m.opacity = 0;
   // 已经晾在阳台上的衣服不清掉（clearHang=false 时保持挂着）；下一轮洗澡/停下重来才清空
@@ -9912,6 +9962,24 @@ function updateDailyFx(now) {
   }
 }
 
+function updateGuestToiletFx(now) {
+  // 次卫马桶盖：无论 CC 还是 LL 在次卫如厕，都同步掀开 / 合上（主卫马桶盖仍由 updateDailyFx 单独驱动）
+  const T = DAILY_FX.toiletGuest; if (!T || !T.lid) return;
+  let lidAmt = 0;
+  const ccCur = sim.state === 'settle' && sim.settle ? sim.settle.action : sim.action;
+  if (ccCur === 'toilet_guest' && (sim.state === 'act' || sim.state === 'settle')) {
+    if (sim.state === 'act') lidAmt = 1;
+    else if (sim.settle && sim.settle.dir === 'up') lidAmt = 1 - mealKf(sim.t || 0, [[0.40, 0], [0.90, 1]]);
+    else lidAmt = mealKf(sim.t || 0, [[0.45, 0], [0.80, 1]]);
+  }
+  if (lidAmt < 0.01 && llSim.action === 'toilet_guest' && (llSim.state === 'act' || llSim.state === 'settle')) {
+    if (llSim.state === 'act') lidAmt = 1;
+    else if (llSim.settle && llSim.settle.dir === 'up') lidAmt = 1 - mealKf(llSim.t || 0, [[0.28, 0], [0.85, 1]]);
+    else if (llSim.state === 'settle') lidAmt = mealKf(llSim.t || 0, [[0.28, 0], [0.75, 1]]);
+  }
+  T.lid.rotation.x = -1.34 * lidAmt;
+}
+
 function startBathChain() {
   // 中断当前状态（与 startAction 开头一致）
   if (sim.state === 'walk' && sim.onEdge) {
@@ -10005,6 +10073,10 @@ const residentHots = [];
   addHot('bath', 2497.9, 3674.1, 2994, 4665, 1.55);        // 主卫淋浴区 → 洗澡→洗衣→晾衣整条链
   addHot('toilet', 3237, 4532, 3491, 4669, 0.88);           // 主卫马桶
   addHot('bath', 8533.4, 1160, 8895.4, 1412.7, 0.88);       // 生活阳台洗衣机 → 洗澡洗衣晾衣链
+  addHot('second_nap', 3015.5, 1995.6, 3995.5, 2749.5, 0.86);   // 次卧床 → 次卧小憩
+  addHot('toilet_guest', 4770, 2270, 5206.7, 2600, 0.86);       // 次卫马桶
+  addHot('dry_wash', 4900, 2770, 5206.7, 3450, 0.96);           // 干区洗手台 → 干区洗手
+  addHot('closet_shop', 4282, 5594.1, 4584.6, 6684.4, 1.24);    // 衣帽间开放挂衣格 → 挑衣服
 }
 
 function simPick(clientX, clientY) {
@@ -10110,11 +10182,12 @@ function eatChoreo() {
   };
 }
 
-function sleepSitKey() {
+function sleepSitKey(id) {
   // 床沿落座点：x 对齐躺下时的髋部位置，z 在床沿（站姿点再往床里 0.52m），面朝床外（与站姿朝向相反）
-  const sp = RESIDENT_SPOTS.sleep, p = sp.poseW, sw = sp.standW;
+  const sp = RESIDENT_SPOTS[id || 'sleep'], p = sp.poseW, sw = sp.standW;
   return { x: p.x - 0.944 * CC_SCALE, z: sw.z + 0.52, yaw: sw.yaw + Math.PI, pitch: 0, baseY: 0.025 };
 }
+function isBedRestAct(id) { return id === 'sleep' || id === 'second_nap'; }
 
 function beginSettleDown(id) {
   const sp = RESIDENT_SPOTS[id], p = sp.poseW;
@@ -10143,26 +10216,30 @@ function beginSettleDown(id) {
     sim.thought = RESIDENT_ACTIONS[id].thought;
     return;
   }
-  if (id === 'sleep') {
-    // 分段上床：① 转身坐到床沿 → ② 顺势躺下并把腿收上床
-    const sit = sleepSitKey();
+  if (isBedRestAct(id)) {
+    // 分段上床（主卧睡觉 / 次卧小憩）：① 转身坐到床沿 → ② 顺势躺下并把腿收上床
+    const sit = sleepSitKey(id);
+    const lie0 = id === 'second_nap' ? poseNapSecond(0) : poseSleep(0);
     sim.settle = {
       multi: true, dir: 'down', action: id, next: null, dur: 0.50 + 0.78,
       stages: [
         { dur: 0.50, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: 0, baseY: 0 }, to: sit, p0: RESIDENT_ZERO, p1: poseSitEdge(0) },
-        { dur: 0.78, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: poseSleep(0) },
+        { dur: 0.78, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: lie0 },
       ],
     };
     sim.thought = RESIDENT_ACTIONS[id].thought;
     return;
   }
-  if (id === 'toilet') {
+  if (id === 'toilet' || id === 'toilet_guest') {
     // 如厕：① 走到马桶前 → ② 转身坐上马桶（同时盖板缓缓掀开）
-    const mid = { x: X(3364), z: Z(4300), yaw: 0, pitch: 0, baseY: 0 };
+    const isGuest = id === 'toilet_guest';
+    const mid = isGuest
+      ? { x: X(4790), z: Z(2435), yaw: Math.PI / 2, pitch: 0, baseY: 0 }
+      : { x: X(3364), z: Z(4300), yaw: 0, pitch: 0, baseY: 0 };
     sim.settle = {
       multi: true, dir: 'down', action: id, next: null, dur: 0.45 + 0.85,
       stages: [
-        { dur: 0.45, blendIn: 0.10, path: [{ x: sim.x, z: sim.z }, { x: mid.x, z: mid.z }], toYaw: 0,
+        { dur: 0.45, blendIn: 0.10, path: [{ x: sim.x, z: sim.z }, { x: mid.x, z: mid.z }], toYaw: mid.yaw,
           poseFn: (lt) => poseWalkM(lt) },
         { dur: 0.85, blendIn: 0.15, from: mid, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: 0, baseY: p.rootY },
           poseFn: (lt, w) => poseEatSitDown(w) },
@@ -10204,9 +10281,21 @@ function beginSettleUp(next) {
     };
     return;
   }
-  if (id === 'sleep') {
-    // 分段下床：① 起身坐回床沿 → ② 站起并转回面向床 → ③ 在床边站定伸个懒腰
-    const sit = sleepSitKey();
+  if (isBedRestAct(id)) {
+    // 分段下床：① 起身坐回床沿 → ② 站起并转回面向床（主卧睡觉后伸个懒腰；次卧小憩不伸懒腰，伸懒腰只在起床/睡醒时做）
+    const sit = sleepSitKey(id);
+    if (id === 'second_nap') {
+      const p0nap = poseNapSecond(endT || 0);
+      sim.thought = '小憩一会儿，精神多了';
+      sim.settle = {
+        multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.50 + 0.48,
+        stages: [
+          { dur: 0.50, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, baseY: sim.baseY }, to: sit, p0: p0nap, p1: poseSitEdge(0) },
+          { dur: 0.48, from: sit, to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 }, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
+        ],
+      };
+      return;
+    }
     const STRETCH_DUR = 3.15;
     sim.thought = '睡醒啦，先伸个懒腰';
     sim.settle = {
@@ -10220,15 +10309,18 @@ function beginSettleUp(next) {
     };
     return;
   }
-  if (id === 'toilet') {
+  if (id === 'toilet' || id === 'toilet_guest') {
     // 如厕完：① 起身站到马桶前 → ② 背向马桶走回站位（同时冲水、盖板缓缓合上）
-    const upKey = { x: a.x, z: Z(4382), yaw: Math.PI, pitch: 0, baseY: 0 };
+    const isGuest = id === 'toilet_guest';
+    const upKey = isGuest
+      ? { x: X(4790), z: Z(2435), yaw: Math.PI / 2, pitch: 0, baseY: 0 }
+      : { x: a.x, z: Z(4382), yaw: Math.PI, pitch: 0, baseY: 0 };
     sim.settle = {
-      multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.55 + 0.62,
+      multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.55 + (isGuest ? 0.42 : 0.62),
       stages: [
         { dur: 0.55, blendIn: 0.10, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: 0, baseY: sim.baseY }, to: upKey,
           poseFn: (lt, w) => poseEatStandUp(w) },
-        { dur: 0.62, blendIn: 0.12, path: [{ x: upKey.x, z: upKey.z }, { x: a.x, z: a.z }], toYaw: Math.PI,
+        { dur: isGuest ? 0.42 : 0.62, blendIn: 0.12, path: [{ x: upKey.x, z: upKey.z }, { x: a.x, z: a.z }], toYaw: isGuest ? -Math.PI / 2 : Math.PI,
           poseFn: (lt) => poseWalkM(lt) },
       ],
     };
@@ -10271,6 +10363,11 @@ function finishAction() {
   else if (id === 'bath_shower') addMoodlet('bath', { emoji: '🛁', label: '洗了个舒服的热水澡', weight: 3, emotion: 'happy', dur: 80 });
   else if (id === 'bath_hang') addMoodlet('laundry', { emoji: '👚', label: '衣服晾好啦，香喷喷', weight: 2, emotion: 'happy', dur: 70 });
   else if (id === 'toilet') addMoodlet('toilet', { emoji: '😌', label: '上完厕所一身轻松', weight: 1, emotion: 'relaxed', dur: 40 });
+  else if (id === 'toilet_guest') addMoodlet('toilet', { emoji: '😌', label: '上完厕所一身轻松', weight: 1, emotion: 'relaxed', dur: 40 });
+  else if (id === 'second_nap') addMoodlet('nap', { emoji: '😴', label: '次卧小憩一会儿，精神多了', weight: 2, emotion: 'relaxed', dur: 55 });
+  else if (id === 'second_window') addMoodlet('window', { emoji: '🌤️', label: '看看窗外，心情舒畅', weight: 1, emotion: 'relaxed', dur: 45 });
+  else if (id === 'dry_wash') addMoodlet('dry_wash', { emoji: '🧼', label: '洗干净手真清爽', weight: 1, emotion: 'happy', dur: 35 });
+  else if (id === 'closet_shop') addMoodlet('closet', { emoji: '👗', label: '挑到喜欢的衣服搭配', weight: 2, emotion: 'happy', dur: 55 });
   else if (id === 'read_sofa' || id === 'read_chair') addMoodlet('read', { emoji: '📖', label: '安静看了会儿书', weight: 2, emotion: 'relaxed', dur: 65 });
   else if (id === 'phone_sofa') addMoodlet('phone', { emoji: '📱', label: '刷手机放松一下', weight: 2, emotion: 'happy', dur: 55 });
   else if (id === 'call_talk') addMoodlet('call', { emoji: '📞', label: '和朋友聊得好开心', weight: 2, emotion: 'happy', dur: 60 });
@@ -10337,7 +10434,7 @@ function finishAction() {
   } else {
     beginSettleUp(() => {
       if (sim.auto) decideNext();
-      else { sim.thought = (id === 'sleep' ? '伸完懒腰啦，等你安排' : '做完啦，等你安排'); }
+      else { sim.thought = (id === 'sleep' ? '伸完懒腰啦，等你安排' : id === 'second_nap' ? '小憩完啦，等你安排' : '做完啦，等你安排'); }
     });
   }
 }
@@ -10351,14 +10448,13 @@ function decideNext() {
   // 偶发的日常动作：按随机冷却 + 概率去洗澡（连带洗衣服、晾衣服）、上厕所、看书、玩手机，或给朋友打电话聊天
   if (sim.auto) {
     const now = performance.now();
-    if (now >= daily.autoReadyAt && Math.random() < 0.20) {
-      daily.autoReadyAt = now + 55000 + Math.random() * 40000;
-      const dr = Math.random();
-      if (dr < 0.30) startBathChain();
-      else if (dr < 0.45) startAction('toilet');
-      else if (dr < 0.62) startReadAction();
-      else if (dr < 0.80) startAction('phone_sofa');
-      else startAction('call_talk');
+    if (now >= daily.autoReadyAt) {
+      // 房间轮换到点就去做：保证次卧、次卫、干区、衣帽间、主卫、阳台、厨房、餐厅、客厅都会留下活动痕迹
+      daily.autoReadyAt = now + 20000 + Math.random() * 12000;
+      const pick = nextDailyAction();
+      if (pick === 'bath') startBathChain();
+      else if (pick === 'read') startReadAction();
+      else startAction(pick);
       return;
     }
   }
@@ -10474,6 +10570,7 @@ function updateResidentFx(now) {
   } else { callFx.idx = 0; callFx.t = -1; }
   updateMealFx(now);
   updateDailyFx(now);
+  updateGuestToiletFx(now);
 }
 
 let _resUI = '';
@@ -10813,8 +10910,8 @@ function tryStartInteraction(forceType) {
     const now = performance.now();
     if (now < interact.readyAt) return false;
     if (interact.actsSince < interact.minActs) return false;
-    if (llSim.state === 'act' && llSim.action === 'sleep') return false;   // LL 在睡觉就先不打扰
-    if (llSim.state === 'settle' && llSim.action === 'sleep' && llSim.settle && llSim.settle.dir === 'down') return false;
+    if (llSim.state === 'act' && isBedRestAct(llSim.action)) return false;   // LL 在睡觉 / 次卧小憩就先不打扰
+    if (llSim.state === 'settle' && isBedRestAct(llSim.action) && llSim.settle && llSim.settle.dir === 'down') return false;
     if (Math.random() > interact.chance) return false;
   }
   return startInteraction(forceType || pickInteractType());
@@ -10955,19 +11052,27 @@ const LL_EAT_DX = 1.034;        // 互动一起吃饭时第二张北侧餐椅相
 const LL_TV_DZ = -0.46;         // 互动一起看电视时 LL 在沙发上相对 CC 的错位
 const LL_ZONE_OF = {
   watch_tv: 'sofa', read_sofa: 'sofa', phone_sofa: 'sofa',
-  sleep: 'bed',
+  sleep: 'bed', second_nap: 'second', second_window: 'second',
   call_talk: 'call', chat: 'call',
   eat: 'dining', read_chair: 'dining', meal_table_eat: 'dining',
   cook: 'kitchen', meal_fridge: 'kitchen', meal_oven: 'kitchen', meal_stove: 'kitchen', meal_take: 'kitchen', meal_dish: 'kitchen',
   bath_shower: 'bath', toilet: 'bath', bath_wash: 'balcony', bath_hang: 'balcony',
+  toilet_guest: 'guest_bath', dry_wash: 'dry', closet_shop: 'closet',
 };
-const LL_ACTIVITIES = [['watch_tv', 0.24], ['read_sofa', 0.20], ['phone_sofa', 0.20], ['sleep', 0.16], ['call_talk', 0.20]];
-const LL_WANDER_NODES = ['living_n', 'hall_mouth', 'sofa_n', 'sofa_e', 'chat_stand', 'corridor', 'kitchen_o', 'dining_stand', 'master_north'];
+const LL_ACTIVITIES = [
+  ['watch_tv', 0.13], ['read_sofa', 0.11], ['phone_sofa', 0.11], ['sleep', 0.10], ['call_talk', 0.08],
+  ['second_nap', 0.12], ['second_window', 0.10], ['toilet_guest', 0.09], ['dry_wash', 0.08], ['closet_shop', 0.08],
+];
+const LL_WANDER_NODES = ['living_n', 'hall_mouth', 'sofa_n', 'sofa_e', 'chat_stand', 'corridor', 'kitchen_o', 'dining_stand', 'master_north', 'second_entry', 'second_east', 'dry_hall', 'closet_aisle'];
 const LL_NODE_ZONE = {
   kitchen_o: 'kitchen', kitchen_i: 'kitchen', cook_stand: 'kitchen', island_stand: 'kitchen', island_nw: 'kitchen', fridge_stand: 'kitchen', dish_stand: 'kitchen',
   dining_stand: 'dining',
   master_north: 'bed', bed_stand: 'bed', master_gate: 'bed', master_entry: 'bed',
   sofa_n: 'sofa', sofa_e: 'sofa', sofa_stand: 'sofa', chat_stand: 'call',
+  second_door: 'second', second_entry: 'second', second_east: 'second', second_ne: 'second', second_bedside: 'second', second_window: 'second',
+  dry_door: 'dry', dry_hall: 'dry', dry_wash_stand: 'dry',
+  guest_bath_door: 'guest_bath', guest_toilet_stand: 'guest_bath',
+  closet_door: 'closet', closet_aisle: 'closet', closet_stand: 'closet',
 };
 
 const llSim = {
@@ -11070,11 +11175,12 @@ function llBeginSettleDown(action) {
   llSim.action = action; llSim.t = 0; llSim.callIdx = 0;
   llSim.dur = (RESIDENT_ACTIONS[action].dur || 8) * (0.85 + Math.random() * 0.30);
   llHideProps();
-  if (action === 'sleep') {
-    const sit = sleepSitKey();
+  if (isBedRestAct(action)) {
+    const sit = sleepSitKey(action);
+    const liePose = action === 'second_nap' ? poseNapSecond(0) : poseSleep(0);
     llSim.settle = { multi: true, dir: 'down', action, t: 0, dur: 0.50 + 0.78, stages: [
       { dur: 0.50, blendIn: 0.14, from: llCurKey(), to: sit, p0: RESIDENT_ZERO, p1: poseSitEdge(0) },
-      { dur: 0.78, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: poseSleep(0) },
+      { dur: 0.78, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: liePose },
     ] };
   } else {
     llSim.settle = { multi: false, dir: 'down', action, t: 0, dur: 0.62,
@@ -11088,11 +11194,12 @@ function llLeaveTo(stand, node, next, forceSimple, offNodeFlag) {
   const to = { x: stand.x, z: stand.z, yaw: stand.yaw, pitch: 0, baseY: 0 };
   llHideProps();
   const curAct = llSim.action;
-  const sleepLike = !forceSimple && curAct === 'sleep' && (llSim.state === 'act' || (llSim.state === 'settle' && llSim.settle && llSim.settle.dir === 'down'));
+  const sleepLike = !forceSimple && isBedRestAct(curAct) && (llSim.state === 'act' || (llSim.state === 'settle' && llSim.settle && llSim.settle.dir === 'down'));
   if (sleepLike) {
-    const sit = sleepSitKey();
+    const sit = sleepSitKey(curAct);
+    const liePose = curAct === 'second_nap' ? poseNapSecond(0) : poseSleep(0);
     llSim.settle = { multi: true, dir: 'up', action: curAct, next: next || null, node: node || null, offNode: !!offNodeFlag, t: 0, dur: 0.60 + 0.50, stages: [
-      { dur: 0.60, from, to: sit, p0: poseSleep(0), p1: poseSitEdge(0) },
+      { dur: 0.60, from, to: sit, p0: liePose, p1: poseSitEdge(0) },
       { dur: 0.50, from: sit, to, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
     ] };
   } else {
@@ -11287,7 +11394,7 @@ function updateLL(now) {
     llJoinEnd();
   }
 
-  // —— 让位：如果 CC 也要来 LL 正在使用的区域（沙发 / 床 / 电话点），LL 就起身让开，换个地方做自己的事 ——
+  // —— 让位：如果 CC 也要来 LL 正在使用的区域（沙发 / 床 / 次卧 / 次卫 / 干区 / 衣帽间 / 电话点），LL 就起身让开，换个地方做自己的事 ——
   if (!interact.active && !llSim.join) {
     const ccZone = llActiveZone();
     const llZone = llSim.action ? LL_ZONE_OF[llSim.action] : null;
