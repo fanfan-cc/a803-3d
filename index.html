@@ -10532,11 +10532,11 @@ const INTERACT_CHAT_LL = { x: X(7350) + 0.31, z: Z(3650), yaw: -Math.PI / 2 };  
 const interact = {
   active: false, type: null, action: null, dur: 9, clock: 0, thought: '', tag: '',
   ccSched: [], llSched: [], fxEvents: [],
-  readyAt: 0, minActs: 1, actsSince: 0, lastType: null, lastEndAt: 0, seq: 0,
-  chance: 0.62, baseGapMs: 12000 + Math.random() * 8000,
+  readyAt: 0, minActs: 2, actsSince: 0, lastType: null, lastEndAt: 0, seq: 0,
+  chance: 0.38, baseGapMs: 40000 + Math.random() * 40000,
   _starting: false, _ccG: null, _llG: null,
 };
-interact.readyAt = performance.now() + 20000;   // 刚进场景先过正常日常，约 20 秒后才开始有可能触发互动
+interact.readyAt = performance.now() + 45000;   // 刚进场景各过各的日常，约 45 秒后才开始偶尔有可能互动
 
 function randPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 function pickInteractType() {
@@ -10785,7 +10785,7 @@ function endInteraction(aborted) {
   if (was) {
     const now = performance.now();
     interact.lastEndAt = now;
-    interact.readyAt = now + 10000 + Math.random() * 14000;   // 每次互动结束后随机冷却 10~24 秒
+    interact.readyAt = now + 40000 + Math.random() * 40000;   // 每次互动结束后随机冷却 40~80 秒，保持偶尔互动
     interact.minActs = 2; interact.actsSince = 0;
     if (aborted) clearInteractFx();
   }
@@ -10813,6 +10813,8 @@ function tryStartInteraction(forceType) {
     const now = performance.now();
     if (now < interact.readyAt) return false;
     if (interact.actsSince < interact.minActs) return false;
+    if (llSim.state === 'act' && llSim.action === 'sleep') return false;   // LL 在睡觉就先不打扰
+    if (llSim.state === 'settle' && llSim.action === 'sleep' && llSim.settle && llSim.settle.dir === 'down') return false;
     if (Math.random() > interact.chance) return false;
   }
   return startInteraction(forceType || pickInteractType());
@@ -10944,122 +10946,423 @@ function updateResident(now) {
 }
 
 /* ============================================================
-   10c. 第二位住户 LL：按参考图定制的黑长直+黑短裙辣妹，
-        与 CC 一起过日常（延后 0.9s 复现 CC 的行走/做饭/吃饭/看电视/睡觉动作，
-        在餐椅、床、沙发、厨房台面旁错位站位，避免重叠）
+   10c. 第二位住户 LL：独立日常（不再复刻 CC 的动作）
+       自己决定去客厅看电视 / 窝沙发看书 / 刷手机 / 独自打个电话 / 回房小睡，
+       或者在各房间之间随便逛逛；只在遇到「一起聊天 / 一起看电视 / 一起吃饭」
+       的互动时才走过去参与，互动结束又回到自己的生活。
    ============================================================ */
-const LL_DELAY = 0.92;          // 秒：跟在 CC 身后约 0.9 秒，动作自然错开
-const _llHist = [];
-const _llInfo = { x: 0, z: 0, yaw: 0, action: null, state: 'idle' };
-let _llChatBlend = null;        // 聊天时从 CC 身后平滑挪到对面（面对面站好）
-let _llMealOff = null;          // 做饭链「端菜去餐桌→拉椅坐下→推椅→去洗碗机」期间平滑切换跟随偏移，避免 LL 瞬移
-let _llDailyHold = null;        // 日常动作（洗澡/上厕所/洗衣/晾衣）期间 LL 在固定点位等候，不跟进卫生间
-const LL_DAILY_HOLD = {
-  bath_shower: { x: X(3795), z: Z(4460), yaw: Math.PI / 2 },   // 主卫门外等
-  toilet:      { x: X(3795), z: Z(4460), yaw: Math.PI / 2 },   // 主卫门外等
-  bath_wash:   { x: X(8040), z: Z(1385), yaw: 0.95 },   // 阳台南侧偏后看洗衣机
-  bath_hang:   { x: X(7615), z: Z(1288), yaw: Math.PI / 2 },   // 晾衣架旁看
-  read_chair:  { x: X(6780), z: Z(3870), yaw: -Math.PI / 2 },  // 餐桌旁站着陪她（看书时 LL 不坐下）
+const LL_EAT_DX = 1.034;        // 互动一起吃饭时第二张北侧餐椅相对 CC 的横向位移
+const LL_TV_DZ = -0.46;         // 互动一起看电视时 LL 在沙发上相对 CC 的错位
+const LL_ZONE_OF = {
+  watch_tv: 'sofa', read_sofa: 'sofa', phone_sofa: 'sofa',
+  sleep: 'bed',
+  call_talk: 'call', chat: 'call',
+  eat: 'dining', read_chair: 'dining', meal_table_eat: 'dining',
+  cook: 'kitchen', meal_fridge: 'kitchen', meal_oven: 'kitchen', meal_stove: 'kitchen', meal_take: 'kitchen', meal_dish: 'kitchen',
+  bath_shower: 'bath', toilet: 'bath', bath_wash: 'balcony', bath_hang: 'balcony',
 };
-const LL_EAT_DX = 1.034;        // 第二张北侧餐椅（6844.5,4114）相对第一张的横向位移
-const LL_SLEEP_DZ = -0.32;      // 床面横向（世界 z）
-const LL_TV_DZ = -0.46;         // 沙发往中间挪一点
+const LL_ACTIVITIES = [['watch_tv', 0.24], ['read_sofa', 0.20], ['phone_sofa', 0.20], ['sleep', 0.16], ['call_talk', 0.20]];
+const LL_WANDER_NODES = ['living_n', 'hall_mouth', 'sofa_n', 'sofa_e', 'chat_stand', 'corridor', 'kitchen_o', 'dining_stand', 'master_north'];
+const LL_NODE_ZONE = {
+  kitchen_o: 'kitchen', kitchen_i: 'kitchen', cook_stand: 'kitchen', island_stand: 'kitchen', island_nw: 'kitchen', fridge_stand: 'kitchen', dish_stand: 'kitchen',
+  dining_stand: 'dining',
+  master_north: 'bed', bed_stand: 'bed', master_gate: 'bed', master_entry: 'bed',
+  sofa_n: 'sofa', sofa_e: 'sofa', sofa_stand: 'sofa', chat_stand: 'call',
+};
+
+const llSim = {
+  _init: false, state: 'idle', action: null, t: 0, dur: 0,
+  x: 0, z: 0, yaw: 0, pitch: 0, baseY: 0,
+  node: 'sofa_n', offNode: false, onEdge: null, path: [], goal: null,
+  settle: null, join: null, lastAct: null, idleWait: 2.2, callIdx: 0,
+  clock: 0, lastNow: 0,
+};
+const _llHist = [];             // 仅保留全局变量名兼容旧调试脚本，不再用于回放 CC 历史
+const _llInfo = { x: 0, z: 0, yaw: 0, action: null, state: 'idle' };
+
+function llCurKey() { return { x: llSim.x, z: llSim.z, yaw: llSim.yaw, pitch: llSim.pitch || 0, baseY: llSim.baseY || 0 }; }
+function llHideProps() {
+  const P = residentLL.props;
+  P.bowl.visible = false; P.spoon.visible = false; P.pan.visible = false; P.book.visible = false; P.phone.visible = false;
+  for (const s of P.steam) s.visible = false;
+  for (const s of P.zzz) s.visible = false;
+}
+function llIdle(wait) {
+  llSim.state = 'idle'; llSim.action = null; llSim.t = 0; llSim.pitch = 0; llSim.baseY = 0;
+  llSim.path = []; llSim.onEdge = null; llSim.offNode = false; llSim.settle = null; llSim.goal = null;
+  llSim.idleWait = (wait === undefined) ? (1.8 + Math.random() * 2.8) : wait;
+}
+function llActiveZone() {
+  const a = (sim.state === 'settle' && sim.settle) ? sim.settle.action : sim.action;
+  return LL_ZONE_OF[a] || null;
+}
+function llDecideNext() {
+  if (interact.active || llSim.join) return;
+  const ccZone = llActiveZone();
+  // 一定概率：不在固定点位做事，随便在屋里逛逛、站一站
+  const wanderP = 0.28;
+  const pickWander = () => {
+    const cand = LL_WANDER_NODES.filter(n => n !== llSim.node && (!ccZone || LL_NODE_ZONE[n] !== ccZone));
+    if (!cand.length) { llSim.idleWait = 1.5; return false; }
+    const target = randPick(cand);
+    llSetWalk(target, { type: 'wander' });
+    return true;
+  };
+  if (Math.random() < wanderP) { if (pickWander()) return; }
+  // 独立活动池：避开 CC 正在使用的区域（沙发 / 床 / 电话点），也尽量不连续做同一件事
+  let pool = LL_ACTIVITIES.filter(x => !ccZone || LL_ZONE_OF[x[0]] !== ccZone);
+  const p2 = pool.filter(x => x[0] !== llSim.lastAct);
+  if (p2.length) pool = p2;
+  if (!pool.length) { if (!pickWander()) llSim.idleWait = 1.2; return; }
+  let r = Math.random() * pool.reduce((s, x) => s + x[1], 0), pick = pool[0][0];
+  for (const [id, w] of pool) { r -= w; if (r <= 0) { pick = id; break; } }
+  llSim.lastAct = pick;
+  llSetWalk(RESIDENT_STAND_NODE[pick], { type: 'action', action: pick });
+}
+
+/* —— LL 的图寻路与行走 —— */
+function llSetWalk(nodeName, goal) {
+  if (!RESIDENT_NODE_W[nodeName]) { llIdle(1.4); return; }
+  const n0 = RESIDENT_NODE_W[llSim.node];
+  const wps = [];
+  if (llSim.offNode && n0 && Math.hypot(llSim.x - n0.x, llSim.z - n0.z) > 0.03) wps.push({ x: n0.x, z: n0.z, node: llSim.node });
+  const route = residentRoute(llSim.node, nodeName);
+  if (!route) { llIdle(1.4); return; }
+  for (const nm of route) { const p = RESIDENT_NODE_W[nm]; wps.push({ x: p.x, z: p.z, node: nm }); }
+  llSim.offNode = false;
+  llSim.path = wps; llSim.settle = null;
+  llSim.goal = Object.assign({ node: nodeName }, goal);
+  llSim.state = 'walk'; llSim.t = 0;
+  llSim.onEdge = wps.length ? { a: llSim.node, b: wps[0].node } : null;
+  if (!wps.length) { llSim.node = nodeName; llWalkArrive(); }
+}
+function llWalkStep(dt) {
+  let remain = RESIDENT_SPEED * 0.94 * dt;
+  while (remain > 0 && llSim.path.length) {
+    const tgt = llSim.path[0];
+    const dx = tgt.x - llSim.x, dz = tgt.z - llSim.z, d = Math.hypot(dx, dz);
+    if (d > 0.001) llSim.yaw = approachAngle(llSim.yaw, Math.atan2(dx, dz), 9.0 * dt);
+    if (d <= remain) {
+      llSim.x = tgt.x; llSim.z = tgt.z; remain -= d;
+      llSim.path.shift(); if (tgt.node) llSim.node = tgt.node;
+      llSim.onEdge = llSim.path.length ? { a: llSim.node, b: llSim.path[0].node } : null;
+    } else {
+      llSim.x += (dx / d) * remain; llSim.z += (dz / d) * remain; remain = 0;
+    }
+  }
+  if (!llSim.path.length) { llSim.onEdge = null; llSim.offNode = false; llWalkArrive(); }
+}
+function llWalkArrive() {
+  const g = llSim.goal; llSim.goal = null; llSim.path = []; llSim.onEdge = null;
+  if (!g) { llIdle(); return; }
+  if (g.type === 'action') llBeginSettleDown(g.action);
+  else if (g.type === 'wander') { llIdle(2.0 + Math.random() * 3.4); }
+  else if (g.type === 'join') {
+    if (interact.active && llSim.join && llSim.join.seq === g.seq) llBeginJoinGlide(g.seq);
+    else llIdle(1.2);
+  }
+}
+
+/* —— LL 的坐下 / 起身过渡（支持睡觉的分段上床、下床） —— */
+function llBeginSettleDown(action) {
+  const sp = RESIDENT_SPOTS[action]; if (!sp) { llIdle(); return; }
+  const p = sp.poseW;
+  llSim.action = action; llSim.t = 0; llSim.callIdx = 0;
+  llSim.dur = (RESIDENT_ACTIONS[action].dur || 8) * (0.85 + Math.random() * 0.30);
+  llHideProps();
+  if (action === 'sleep') {
+    const sit = sleepSitKey();
+    llSim.settle = { multi: true, dir: 'down', action, t: 0, dur: 0.50 + 0.78, stages: [
+      { dur: 0.50, blendIn: 0.14, from: llCurKey(), to: sit, p0: RESIDENT_ZERO, p1: poseSitEdge(0) },
+      { dur: 0.78, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: poseSleep(0) },
+    ] };
+  } else {
+    llSim.settle = { multi: false, dir: 'down', action, t: 0, dur: 0.62,
+      from: llCurKey(), to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY },
+      snap: captureSnapOn(residentLL.rig) };
+  }
+  llSim.state = 'settle'; llSim.t = 0;
+}
+function llLeaveTo(stand, node, next, forceSimple, offNodeFlag) {
+  const from = llCurKey();
+  const to = { x: stand.x, z: stand.z, yaw: stand.yaw, pitch: 0, baseY: 0 };
+  llHideProps();
+  const curAct = llSim.action;
+  const sleepLike = !forceSimple && curAct === 'sleep' && (llSim.state === 'act' || (llSim.state === 'settle' && llSim.settle && llSim.settle.dir === 'down'));
+  if (sleepLike) {
+    const sit = sleepSitKey();
+    llSim.settle = { multi: true, dir: 'up', action: curAct, next: next || null, node: node || null, offNode: !!offNodeFlag, t: 0, dur: 0.60 + 0.50, stages: [
+      { dur: 0.60, from, to: sit, p0: poseSleep(0), p1: poseSitEdge(0) },
+      { dur: 0.50, from: sit, to, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
+    ] };
+  } else {
+    llSim.settle = { multi: false, dir: 'up', action: curAct, next: next || null, node: node || null, offNode: !!offNodeFlag, t: 0,
+      dur: (Math.abs(from.pitch || 0) > 0.4 || from.baseY > 0.1) ? 0.78 : 0.48,
+      from, to, snap: captureSnapOn(residentLL.rig) };
+  }
+  llSim.state = 'settle'; llSim.t = 0;
+}
+function llBeginActionFinish() {
+  const act = llSim.action; if (!act) { llIdle(); return; }
+  const sp = RESIDENT_SPOTS[act]; if (!sp) { llIdle(); return; }
+  llLeaveTo(sp.standW, RESIDENT_STAND_NODE[act], null, false, false);
+}
+function llSettleTick(dt) {
+  const st = llSim.settle; if (!st) { llIdle(1.2); return poseIdle(llSim.clock + 1.3); }
+  llSim.t += dt; const t = llSim.t;
+  if (st.multi) {
+    let acc = 0, idx = st.stages.length - 1, lt = 0;
+    for (let i = 0; i < st.stages.length; i++) {
+      const s = st.stages[i];
+      if (t <= acc + s.dur || i === st.stages.length - 1) { idx = i; lt = Math.max(0, Math.min(s.dur, t - acc)); break; }
+      acc += s.dur;
+    }
+    const stg = st.stages[idx];
+    if (st._si !== idx) { st._si = idx; st._snap = captureSnapOn(residentLL.rig); }
+    const k = stg.dur > 0 ? Math.max(0, Math.min(1, lt / stg.dur)) : 1;
+    const w = k * k * (3 - 2 * k);
+    llSim.x = stg.from.x + (stg.to.x - stg.from.x) * w;
+    llSim.z = stg.from.z + (stg.to.z - stg.from.z) * w;
+    llSim.yaw = lerpAngle(stg.from.yaw, stg.to.yaw, w);
+    llSim.pitch = (stg.from.pitch || 0) + ((stg.to.pitch || 0) - (stg.from.pitch || 0)) * w;
+    llSim.baseY = (stg.from.baseY || 0) + ((stg.to.baseY || 0) - (stg.from.baseY || 0)) * w;
+    let poseOut = lerpResidentPose(stg.p0, stg.p1, w);
+    if (stg.blendIn && lt < stg.blendIn && st._snap) poseOut = Object.assign({}, poseOut, { blend: { snap: st._snap, k: smoothStep01(lt / stg.blendIn) } });
+    if (t >= st.dur) {
+      const dir = st.dir, next = st.next, nd = st.node, off = !!st.offNode;
+      llSim.settle = null;
+      if (dir === 'down') { llSim.state = 'act'; llSim.t = 0; }
+      else { llHideProps(); llIdle(1.5 + Math.random() * 1.6); if (nd) llSim.node = nd; if (off) llSim.offNode = true; if (next) next(); }
+    }
+    return poseOut;
+  }
+  const k = Math.max(0, Math.min(1, t / st.dur)), w = k * k * (3 - 2 * k);
+  llSim.x = st.from.x + (st.to.x - st.from.x) * w;
+  llSim.z = st.from.z + (st.to.z - st.from.z) * w;
+  llSim.yaw = lerpAngle(st.from.yaw, st.to.yaw, w);
+  llSim.pitch = (st.from.pitch || 0) + ((st.to.pitch || 0) - (st.from.pitch || 0)) * w;
+  llSim.baseY = (st.from.baseY || 0) + ((st.to.baseY || 0) - (st.from.baseY || 0)) * w;
+  let poseOut;
+  if (st.dir === 'down') {
+    const tp = poseForAction(st.action, 0);
+    poseOut = Object.assign({}, tp, { blend: { snap: st.snap, k: w } });
+  } else {
+    poseOut = Object.assign({}, RESIDENT_ZERO, { blend: { snap: st.snap, k: w } });
+  }
+  if (t >= st.dur) {
+    const dir = st.dir, next = st.next, nd = st.node, off = !!st.offNode;
+    llSim.settle = null;
+    if (dir === 'down') { llSim.state = 'act'; llSim.t = 0; }
+    else { llHideProps(); llIdle(1.5 + Math.random() * 1.6); if (nd) llSim.node = nd; if (off) llSim.offNode = true; if (next) next(); }
+  }
+  return poseOut;
+}
+
+/* —— 双人互动时 LL 的加入 / 退出 —— */
+function llJoinSpec(type) {
+  if (type === 'chat') return { node: 'chat_stand', dest: () => ({ x: INTERACT_CHAT_LL.x, z: INTERACT_CHAT_LL.z, yaw: INTERACT_CHAT_LL.yaw, pitch: 0, baseY: 0 }) };
+  if (type === 'watch_tv') return { node: 'sofa_stand', dest: () => { const p = RESIDENT_SPOTS.watch_tv.poseW; return { x: p.x, z: p.z + LL_TV_DZ, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }; } };
+  const p = RESIDENT_SPOTS.eat.poseW;
+  return { node: 'dining_stand', dest: () => ({ x: p.x + LL_EAT_DX, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }) };
+}
+function llJoinEndSpot(type) {
+  if (type === 'chat') return { stand: { x: INTERACT_CHAT_LL.x, z: INTERACT_CHAT_LL.z, yaw: INTERACT_CHAT_LL.yaw }, node: 'chat_stand', offNode: true };
+  if (type === 'watch_tv') return { stand: RESIDENT_SPOTS.watch_tv.standW, node: RESIDENT_STAND_NODE.watch_tv, offNode: false };
+  return { stand: RESIDENT_SPOTS.eat.standW, node: RESIDENT_STAND_NODE.eat, offNode: false };
+}
+function llJoinBasePose(type, t) {
+  if (type === 'chat') return poseChatBase(t + 1.4, 1);
+  if (type === 'watch_tv') return poseWatch(t + 0.6);
+  return poseEat(t + 0.5);
+}
+function llJoinWalk() {
+  const j = llSim.join;
+  if (!interact.active || !j || j.seq !== interact.seq) { llIdle(1.2); return; }
+  const spec = llJoinSpec(j.type);
+  j.phase = 'go';
+  llSetWalk(spec.node, { type: 'join', seq: j.seq });
+}
+function llJoinStart() {
+  const type = interact.type, seq = interact.seq;
+  const prevJoin = llSim.join;
+  llSim.join = { seq, type, phase: 'go' };
+  const st = llSim.state;
+  if (st === 'idle') { llJoinWalk(); return; }
+  if (st === 'walk') {
+    if (llSim.goal && llSim.goal.type === 'join' && llSim.goal.seq === seq) return;
+    if (llSim.onEdge) {
+      const a = llSim.onEdge.a, b = llSim.onEdge.b, na = RESIDENT_NODE_W[a], nb = RESIDENT_NODE_W[b];
+      const da = Math.hypot(llSim.x - na.x, llSim.z - na.z), db = Math.hypot(llSim.x - nb.x, llSim.z - nb.z);
+      llSim.node = da <= db ? a : b; llSim.offNode = true;
+    }
+    llSim.path = []; llSim.onEdge = null; llSim.goal = null;
+    llJoinWalk(); return;
+  }
+  if (st === 'settle') {
+    const stl = llSim.settle;
+    if (stl && stl.dir === 'up') {
+      const prev = stl.next; stl.next = () => { if (prev) prev(); llJoinWalk(); };
+      return;
+    }
+    const act = llSim.action || (stl && stl.action);
+    const sp = RESIDENT_SPOTS[act] || RESIDENT_SPOTS.chat;
+    llLeaveTo(sp.standW, RESIDENT_STAND_NODE[act] || 'sofa_stand', () => llJoinWalk(), true, false);
+    return;
+  }
+  if (st === 'act') {
+    const act = llSim.action; const sp = RESIDENT_SPOTS[act] || RESIDENT_SPOTS.chat;
+    llLeaveTo(sp.standW, RESIDENT_STAND_NODE[act] || 'sofa_stand', () => llJoinWalk(), false, false);
+    return;
+  }
+  if (st === 'join' && prevJoin) {
+    const es = llJoinEndSpot(prevJoin.type);
+    llLeaveTo(es.stand, es.node, () => llJoinWalk(), true, es.offNode);
+    return;
+  }
+}
+function llJoinEnd() {
+  const j = llSim.join; llSim.join = null;
+  interact._llG = null;
+  llHideProps();
+  if (llSim.state === 'join') {
+    const es = llJoinEndSpot(j.type);
+    llSim.action = null;
+    llLeaveTo(es.stand, es.node, null, true, es.offNode);
+  } else if (llSim.state === 'walk' && llSim.goal && llSim.goal.type === 'join') {
+    llSim.path = []; llSim.onEdge = null; llSim.goal = null; llSim.offNode = true;
+    llIdle(1.5);
+  }
+  // 若 LL 还在「先起身/让位、随后去集合」的过渡里，等过渡结束后的回调自己发现互动已结束并回到 idle
+}
+function llBeginJoinGlide(seq) {
+  const j = llSim.join; if (!j || j.seq !== seq) { llIdle(); return; }
+  const spec = llJoinSpec(j.type); const dest = spec.dest();
+  j.phase = 'glide'; j.gt = 0; j.gdur = j.type === 'eat' ? 0.85 : (j.type === 'watch_tv' ? 0.60 : 0.42);
+  j.from = llCurKey(); j.to = dest; j.snap = captureSnapOn(residentLL.rig);
+  llSim.state = 'join'; llSim.action = interact.action; llSim.t = 0;
+  llHideProps();
+}
+function llJoinTick(dt) {
+  const j = llSim.join; if (!j) { llIdle(); return poseIdle(llSim.clock + 1.3); }
+  const dest = llJoinSpec(j.type).dest();
+  if (j.phase === 'glide') {
+    j.gt += dt; const k = smoothStep01(Math.min(1, j.gt / j.gdur));
+    llSim.x = j.from.x + (dest.x - j.from.x) * k;
+    llSim.z = j.from.z + (dest.z - j.from.z) * k;
+    llSim.yaw = lerpAngle(j.from.yaw, dest.yaw, k);
+    llSim.pitch = (j.from.pitch || 0) + ((dest.pitch || 0) - (j.from.pitch || 0)) * k;
+    llSim.baseY = (j.from.baseY || 0) + ((dest.baseY || 0) - (j.from.baseY || 0)) * k;
+    const basePose = llJoinBasePose(j.type, llSim.clock);
+    if (k >= 1) {
+      j.phase = 'ready';
+      llSim.x = dest.x; llSim.z = dest.z; llSim.yaw = dest.yaw; llSim.pitch = dest.pitch || 0; llSim.baseY = dest.baseY || 0;
+    }
+    return Object.assign({}, basePose, { blend: { snap: j.snap, k } });
+  }
+  llSim.x = dest.x; llSim.z = dest.z; llSim.yaw = dest.yaw; llSim.pitch = dest.pitch || 0; llSim.baseY = dest.baseY || 0;
+  llSim.t += dt;
+  if (sim.state === 'act' && sim.action === interact.action) return interactPose('ll', interact.action, interact.clock);
+  interact._llG = null;
+  return llJoinBasePose(j.type, llSim.clock);
+}
+
+let _llNowLast = 0;
 function updateLL(now) {
   const R = residentLL, rig = R.rig;
   if (!rig.ready) return;
-  const poseNow = resident.rig.lastPose || poseIdle(0);
-  const actNow = (sim.state === 'settle' && sim.settle) ? sim.settle.action : (sim.action || null);
-  _llHist.push({ t: now, x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch || 0, baseY: sim.baseY || 0, state: sim.state, action: actNow, pose: poseNow });
-  while (_llHist.length > 4 && now - _llHist[0].t > 14000) _llHist.shift();
-  const targetT = now - LL_DELAY * 1000;
-  let target;
-  if (targetT <= _llHist[0].t) {
-    const s0 = _llHist[0];
-    target = { x: s0.x, z: s0.z, yaw: s0.yaw, pitch: s0.pitch, baseY: s0.baseY, state: 'idle', action: null, pose: poseIdle(now * 0.001 + 1.3) };
-  } else {
-    let s0 = _llHist[0], s1 = _llHist[_llHist.length - 1];
-    for (let i = _llHist.length - 1; i > 0; i--) {
-      if (_llHist[i - 1].t <= targetT) { s0 = _llHist[i - 1]; s1 = _llHist[i]; break; }
-    }
-    const span = Math.max(1, s1.t - s0.t), u = Math.max(0, Math.min(1, (targetT - s0.t) / span));
-    let dyaw = s1.yaw - s0.yaw; while (dyaw > Math.PI) dyaw -= Math.PI * 2; while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-    const ps = (u < 0.5 ? s0 : s1);
-    target = { x: s0.x + (s1.x - s0.x) * u, z: s0.z + (s1.z - s0.z) * u, yaw: s0.yaw + dyaw * u, pitch: s0.pitch + (s1.pitch - s0.pitch) * u, baseY: s0.baseY + (s1.baseY - s0.baseY) * u, state: ps.state, action: ps.action, pose: ps.pose };
+  if (!llSim._init) {
+    llSim._init = true; llSim.lastNow = now; _llNowLast = now;
+    const n = RESIDENT_NODE_W.sofa_n;
+    llSim.node = 'sofa_n'; llSim.x = n.x; llSim.z = n.z; llSim.yaw = -Math.PI / 2; llSim.pitch = 0; llSim.baseY = 0;
+    llSim.state = 'idle'; llSim.action = null; llSim.t = 0; llSim.idleWait = 1.5 + Math.random() * 1.5;
+    llSim.clock = 0;
   }
-  // —— 错位站位：坐/躺类用固定世界平移；做饭/吃饭链用 CC 左侧 0.52m；走动时跟在她身后 0.52m
-  // —— 双人互动：聊天空档时 LL 站到 CC 对面（面对面）；看电视/吃饭仍用原来的并排偏移
-  let ox = 0, oz = 0, outX, outZ, outYaw = target.yaw;
-  const act = target.action || '';
-  const wantChat = act === 'chat' && (target.state === 'act' || target.state === 'settle');
-  const interAct = interact.active && target.state === 'act' && target.action === interact.action;
-  if (wantChat) {
-    if (!_llChatBlend) _llChatBlend = { x: _llInfo.x, z: _llInfo.z, yaw: _llInfo.yaw, t0: now };
-    const bk = smoothStep01((now - _llChatBlend.t0) / 420);
-    outX = _llChatBlend.x + (INTERACT_CHAT_LL.x - _llChatBlend.x) * bk;
-    outZ = _llChatBlend.z + (INTERACT_CHAT_LL.z - _llChatBlend.z) * bk;
-    outYaw = lerpAngle(_llChatBlend.yaw, INTERACT_CHAT_LL.yaw, bk);
-  } else {
-    _llChatBlend = null;
-    if (target.state === 'walk') {
-      const lx = 0.0, lz = -0.50;
-      ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
-      oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
-    } else if (act === 'eat' || (act === 'meal_table_eat' && target.state !== 'walk')) { ox = LL_EAT_DX; oz = 0; }
-    else if (act === 'sleep') { ox = 0; oz = LL_SLEEP_DZ; }
-    else if (act === 'watch_tv') { ox = 0; oz = LL_TV_DZ; }
-    else if (act === 'read_sofa' || act === 'phone_sofa') { ox = 0; oz = LL_TV_DZ; }   // 沙发看书/玩手机时也并排窝在沙发上（各看各的）
-    else if (act === 'call_talk') { const lx = -0.50, lz = -0.10; ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw); oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw); }   // 打电话：LL 站在 CC 右手边（空手比划的一侧留空，不挡手势）
-    else if (act === 'cook' || act.indexOf('meal_') === 0) {
-      const lx = -0.52, lz = 0.0;
-      ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
-      oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
-    } else {
-      // 空闲：站在 CC 左侧稍靠后一点
-      const lx = 0.42, lz = -0.08;
-      ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
-      oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
-    }
-    if (act === 'meal_table_eat' || act === 'meal_dish') {
-      if (!_llMealOff) _llMealOff = { ox, oz, t: now };
-      const dtl = Math.min(0.12, Math.max(0.001, (now - _llMealOff.t) / 1000));
-      const kOff = 1 - Math.exp(-dtl * 9);
-      _llMealOff.ox += (ox - _llMealOff.ox) * kOff;
-      _llMealOff.oz += (oz - _llMealOff.oz) * kOff;
-      _llMealOff.t = now;
-      ox = _llMealOff.ox; oz = _llMealOff.oz;
-    } else _llMealOff = null;
-    outX = target.x + ox; outZ = target.z + oz;
+  let dt = (now - llSim.lastNow) / 1000; if (!(dt > 0)) dt = 0.016; dt = Math.min(0.05, dt);
+  llSim.lastNow = now; llSim.clock += dt;
+
+  // —— 互动开始：LL 放下手头的事，过去集合；互动结束：回到自己的节奏 ——
+  if (interact.active) {
+    if (!llSim.join || llSim.join.seq !== interact.seq) llJoinStart();
+  } else if (llSim.join) {
+    llJoinEnd();
   }
-  // —— 日常动作：LL 在门外 / 阳台一侧等候，不跟进淋浴间和厕所，也不跟着端衣服 ——
-  const holdSpot = (!wantChat && target.state !== 'walk' && LL_DAILY_HOLD[act]) ? LL_DAILY_HOLD[act] : null;
-  if (holdSpot) {
-    if (!_llDailyHold || _llDailyHold.act !== act) _llDailyHold = { act, x: _llInfo.x, z: _llInfo.z, yaw: _llInfo.yaw, t0: now };
-    const hk = smoothStep01((now - _llDailyHold.t0) / 650);
-    outX = _llDailyHold.x + (holdSpot.x - _llDailyHold.x) * hk;
-    outZ = _llDailyHold.z + (holdSpot.z - _llDailyHold.z) * hk;
-    outYaw = lerpAngle(_llDailyHold.yaw, holdSpot.yaw, hk);
-  } else _llDailyHold = null;
-  // —— 互动中的姿态：两人按同一互动时钟各自做随机开心手势；聊天空档保持面对面聊天姿态
-  let poseOut = target.pose;
-  if (holdSpot) poseOut = poseIdle(now * 0.001 + 1.5);
-  else if (interAct) poseOut = interactPose('ll', target.action, interact.clock);
-  else if (act === 'chat' && target.state === 'act') poseOut = poseChatBase(now * 0.001 + 1.4, 1);
+
+  // —— 让位：如果 CC 也要来 LL 正在使用的区域（沙发 / 床 / 电话点），LL 就起身让开，换个地方做自己的事 ——
+  if (!interact.active && !llSim.join) {
+    const ccZone = llActiveZone();
+    const llZone = llSim.action ? LL_ZONE_OF[llSim.action] : null;
+    if (ccZone && llZone === ccZone) {
+      if (llSim.state === 'act' || (llSim.state === 'settle' && llSim.settle && llSim.settle.dir === 'down' && llSim.action)) {
+        const sp = RESIDENT_SPOTS[llSim.action];
+        if (sp) llLeaveTo(sp.standW, RESIDENT_STAND_NODE[llSim.action], null, false, false);
+      } else if (llSim.state === 'walk' && llSim.goal && llSim.goal.type === 'action') {
+        if (llSim.onEdge) {
+          const a = llSim.onEdge.a, b = llSim.onEdge.b, na = RESIDENT_NODE_W[a], nb = RESIDENT_NODE_W[b];
+          const da = Math.hypot(llSim.x - na.x, llSim.z - na.z), db = Math.hypot(llSim.x - nb.x, llSim.z - nb.z);
+          llSim.node = da <= db ? a : b; llSim.offNode = true;
+        }
+        llSim.path = []; llSim.onEdge = null; llSim.goal = null;
+        llIdle(0.6);
+      }
+    }
+  }
+
+  let poseOut = null;
+  if (llSim.state === 'idle') {
+    llSim.t += dt;
+    poseOut = poseIdle(llSim.clock + 1.3);
+    if (!llSim.join) {
+      llSim.idleWait -= dt;
+      if (llSim.idleWait <= 0) llDecideNext();
+    }
+  } else if (llSim.state === 'walk') {
+    llSim.t += dt;
+    llWalkStep(dt);
+    if (llSim.state === 'walk') poseOut = poseWalkM(llSim.t);
+  } else if (llSim.state === 'settle') {
+    poseOut = llSettleTick(dt);
+  } else if (llSim.state === 'act') {
+    llSim.t += dt;
+    poseOut = poseForAction(llSim.action, llSim.t);
+    if (llSim.t >= llSim.dur) llBeginActionFinish();
+  } else if (llSim.state === 'join') {
+    poseOut = llJoinTick(dt);
+  }
+  if (!poseOut) poseOut = poseIdle(llSim.clock + 1.3);
+
   applyPoseOn(rig, poseOut);
   const root = rig.root;
   root.visible = true;
-  const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(target.pitch || 0));
-  root.position.set(outX, target.baseY + lift + (root.userData.bob || 0) * CC_SCALE, outZ);
-  root.rotation.set(wantChat ? 0 : (target.pitch || 0), outYaw, 0);
-  // 吃饭 / 餐桌吃饭时给她也端上碗勺（各自骨骼上独立的一套道具）；互动中抬手做手势时先把勺子收起来
-  const showEat = (target.state === 'act') && (act === 'eat' || act === 'meal_table_eat');
-  const hideSpoon = interAct && interact.type === 'eat' && !!interact._llG;
-  R.props.bowl.visible = showEat; R.props.spoon.visible = showEat && !hideSpoon;
-  placeEatBowl(R, now * 0.001, showEat);
-  placeReadBook(R, now * 0.001, !holdSpot && target.state === 'act' && act === 'read_sofa');
-  placePhone(R, now * 0.001, !holdSpot && target.state === 'act' && act === 'phone_sofa');
-  _llInfo.x = outX; _llInfo.z = outZ; _llInfo.yaw = outYaw; _llInfo.action = act; _llInfo.state = target.state;
+  const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(llSim.pitch || 0));
+  root.position.set(llSim.x, llSim.baseY + lift + (root.userData.bob || 0) * CC_SCALE, llSim.z);
+  root.rotation.set(llSim.pitch || 0, llSim.yaw, 0);
+
+  // —— 道具：各自独立使用自己的那一套 ——
+  let propMode = '';
+  if (llSim.state === 'act') propMode = llSim.action || '';
+  else if (llSim.state === 'join' && llSim.join) propMode = 'join_' + llSim.join.type + '_' + llSim.join.phase;
+  const tSec = llSim.clock;
+  if (propMode === 'read_sofa') placeReadBook(R, tSec, true);
+  else if (propMode === 'phone_sofa') placePhone(R, tSec, true);
+  else if (propMode === 'call_talk') {
+    placeCallPhone(R, tSec, true);
+    if (llSim.callIdx < CALL_TIMES.length && llSim.t >= CALL_TIMES[llSim.callIdx] && llSim.t - CALL_TIMES[llSim.callIdx] < 0.8) {
+      spawnInteractFx('bubble', CALL_LINES[llSim.callIdx], 'll', 1.75);
+      llSim.callIdx++;
+    }
+  } else if (propMode.indexOf('join_eat_ready') === 0) {
+    R.props.book.visible = false; R.props.phone.visible = false;
+    R.props.bowl.visible = true;
+    R.props.spoon.visible = !(interact._llG);
+    placeEatBowl(R, tSec, true);
+  } else {
+    llHideProps();
+  }
+
+  const shownAct = llSim.state === 'join' ? (interact.action || null) : llSim.action;
+  _llInfo.x = llSim.x; _llInfo.z = llSim.z; _llInfo.yaw = llSim.yaw; _llInfo.action = shownAct; _llInfo.state = llSim.state;
 }
-window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist;
+window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist; window.__llSim = llSim;
 
 /* ============================================================
    10e. 猫咪「哆哆」：蓝重点色白猫（参照用户照片：白身、额头/口鼻灰蓝面罩、
