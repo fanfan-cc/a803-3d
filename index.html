@@ -7136,6 +7136,855 @@ function buildResident(variant) {
     return out;
   }
 
+/* ====== UBC 参考图造型：冷白瓷肌精致五官 + 中分长卷发 + 暗色条纹西装/束腰绑带两套穿搭 ====== */
+  function styleUBC(u, meshes) {
+    const T = THREE;
+    const body = u.body;
+    if (!body) return;
+    const SX = (a, b, x) => { let t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+    const CL = (v, a, b) => v < a ? a : v > b ? b : v;
+    const LR = (a, b, t) => a + (b - a) * t;
+
+    // —— 0) 隐藏官方发型与眉毛网格（眉毛/妆容改画在脸部贴图；发型自建中分长卷发）
+    for (const o of meshes) {
+      const nm = o.name || '';
+      if (/^Hair_/.test(nm)) o.visible = false;
+      if (nm === 'Eyebrows') o.visible = false;
+      if (nm === 'Body' || nm === 'Superhero_Female') u.body = o;
+      const m = o.material;
+      if (m) {
+        m.metalness = 0;
+        m.vertexColors = false;
+        if (m.map) { m.map.colorSpace = T.SRGBColorSpace; m.map.anisotropy = 4; m.emissiveMap = m.map; }
+        m.needsUpdate = true;
+      }
+    }
+
+    const geo = body.geometry;
+    const posA = geo.attributes.position.array;
+    const nV = geo.attributes.position.count;
+    const idxArr = geo.index ? geo.index.array : null;
+    const siObj = geo.attributes.skinIndex, swObj = geo.attributes.skinWeight;
+    const boneNames = body.skeleton.bones.map(b => b.name || '');
+    const W = { arm: new Float32Array(nV), hand: new Float32Array(nV), leg: new Float32Array(nV), foot: new Float32Array(nV), head: new Float32Array(nV), torso: new Float32Array(nV) };
+    for (let i = 0; i < nV; i++) {
+      let tw = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = swObj.getComponent(i, k); if (w <= 0) continue;
+        const bn = boneNames[siObj.getComponent(i, k)] || ''; tw += w;
+        if (/^upperarm_|^lowerarm_/.test(bn)) W.arm[i] += w;
+        else if (/^hand_/.test(bn)) W.hand[i] += w;
+        else if (/^thigh_|^calf_/.test(bn)) W.leg[i] += w;
+        else if (/^foot_|^ball_/.test(bn)) W.foot[i] += w;
+        else if (/^Head$|^neck_01$/.test(bn)) W.head[i] += w;
+        else W.torso[i] += w;
+      }
+      if (tw > 1e-5 && Math.abs(tw - 1) > 0.01) { for (const key in W) W[key][i] /= tw; }
+    }
+
+    // —— 1) 身材/脸型塑形（沙漏腰胯 + 细腿 + 小 V 脸 + 小巧鼻唇；直接改蒙皮底模，骨骼/权重不动）
+    for (let i = 0; i < nV; i++) {
+      let x = posA[i * 3], y = posA[i * 3 + 1], z = posA[i * 3 + 2];
+      const aw = W.arm[i] + W.hand[i], lw = W.leg[i] + W.foot[i], hw = W.head[i];
+      // 腰身收紧 + 胯部略丰（沙漏）
+      if (y > 0.86 && y < 1.24 && Math.abs(x) < 0.20 && aw < 0.35) {
+        const wr = SX(0.98, 1.06, y) * (1 - SX(1.15, 1.23, y));
+        x *= 1 - 0.115 * wr; z = -0.005 + (z + 0.005) * (1 - 0.055 * wr);
+        const hp = SX(0.855, 0.925, y) * (1 - SX(0.995, 1.075, y));
+        x *= 1 + 0.045 * hp;
+        if (z < -0.01) z = -0.01 + (z + 0.01) * (1 + 0.05 * hp);
+      }
+      // 腿略细（膝上保留曲线）
+      if (y > 0.13 && y < 0.845 && lw > 0.3 && Math.abs(x) > 0.015) {
+        const k = SX(0.13, 0.22, y) * (1 - SX(0.79, 0.845, y));
+        const sg = x >= 0 ? 1 : -1, cx = sg * 0.102;
+        x = cx + (x - cx) * (1 - 0.065 * k);
+        z = -0.015 + (z + 0.015) * (1 - 0.055 * k);
+      }
+      // 颈部收细
+      if (y > 1.43 && y < 1.525 && Math.abs(x) < 0.068 && hw > 0.15) {
+        x *= 0.92; z = -0.012 + (z + 0.012) * 0.95;
+      }
+      // 脸型：从颧骨下开始明显收窄成小 V 脸（鹅蛋脸→尖下巴）
+      if (y > 1.498 && y < 1.628 && Math.abs(x) < 0.095) {
+        const t = CL((1.628 - y) / 0.130, 0, 1);
+        const k = Math.pow(t, 1.15) * (3 - 2 * t);
+        x *= 1 - 0.205 * CL(k, 0, 1);
+      }
+      // 鼻梁/鼻翼轻度收窄（不动鼻尖高度，避免蒜头鼻）
+      if (y > 1.588 && y < 1.636 && z > 0.060) {
+        const ny = SX(1.588, 1.600, y) * (1 - SX(1.624, 1.636, y));
+        const nx = 1 - SX(0.010, 0.026, Math.abs(x));
+        const k = ny * nx;
+        x *= 1 - 0.085 * k;
+      }
+      // 鼻梁中段（两眼之间）再收细一点，显得秀气
+      if (y > 1.600 && y < 1.654 && z > 0.068) {
+        const ny = 1 - SX(1.640, 1.654, y);
+        const nx = 1 - SX(0.006, 0.014, Math.abs(x));
+        x *= 1 - 0.10 * ny * nx;
+      }
+      // 嘴唇微收（唇妆改画贴图）
+      if (y > 1.532 && y < 1.586 && z > 0.055) {
+        const my = SX(1.532, 1.545, y) * (1 - SX(1.572, 1.586, y));
+        const mx = 1 - SX(0.018, 0.035, Math.abs(x));
+        const k = my * mx;
+        x *= 1 - 0.03 * k; z -= 0.0020 * k;
+      }
+      posA[i * 3] = x; posA[i * 3 + 1] = y; posA[i * 3 + 2] = z;
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.computeVertexNormals(); geo.attributes.normal.needsUpdate = true;
+    geo.computeBoundingBox(); geo.computeBoundingSphere();
+
+    // —— 表面采样：躯干前/后表面深度（供 V 领内搭、翻领、绑带、发束贴合）
+    const torsoIdx = [], neckIdx = [];
+    for (let i = 0; i < nV; i++) {
+      const x = posA[i * 3], y = posA[i * 3 + 1];
+      if (y > 0.86 && y < 1.45 && Math.abs(x) < 0.175 && (W.arm[i] + W.hand[i]) < 0.35 && W.head[i] < 0.4) torsoIdx.push(i);
+      if (y > 1.44 && y < 1.495 && Math.abs(x) < 0.032 && W.head[i] > 0.4) neckIdx.push(i);
+    }
+    const _zScan = (list, x, y, rx, ry, wantMax) => {
+      let m = wantMax ? -9 : 9;
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k], px = posA[i * 3], py = posA[i * 3 + 1];
+        if (Math.abs(px - x) <= rx && Math.abs(py - y) <= ry) {
+          const pz = posA[i * 3 + 2]; if (wantMax ? pz > m : pz < m) m = pz;
+        }
+      }
+      return (wantMax ? m > -8 : m < 8) ? m : null;
+    };
+    const frontZ = (x, y) => { let z = _zScan(torsoIdx, x, y, 0.012, 0.010, true); if (z === null) z = _zScan(torsoIdx, x, y, 0.026, 0.018, true); return z === null ? 0.08 : z; };
+    const backZ = (x, y) => { let z = _zScan(torsoIdx, x, y, 0.014, 0.012, false); if (z === null) z = _zScan(torsoIdx, x, y, 0.030, 0.020, false); return z === null ? -0.09 : z; };
+    const neckFZ = _zScan(neckIdx, 0, 1.463, 0.07, 0.025, true) ?? 0.045;
+    const neckBZ = _zScan(neckIdx, 0, 1.463, 0.07, 0.025, false) ?? -0.045;
+
+    // —— 2) 重绘 2048² 皮肤贴图：冷白瓷肌 + 精致网感妆容（细挑眉 / 杏眼眼妆 / 卧蚕 / 砖玫瑰唇 / 腮红）
+    try {
+      const oldMap = body.material && body.material.map;
+      const img = oldMap && oldMap.image;
+      const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 2048;
+      const gB = cv.getContext('2d');
+      if (img && img.width) gB.drawImage(img, 0, 0, 2048, 2048); else { gB.fillStyle = '#f6e2dc'; gB.fillRect(0, 0, 2048, 2048); }
+      // 全身统一冷白瓷肌（原白内衣/短裤一并归一为肤色）
+      const id = gB.getImageData(0, 0, 2048, 2048), d = id.data;
+      for (let k = 0; k < d.length; k += 4) {
+        const r = d[k], gg = d[k + 1], b = d[k + 2];
+        const l = 0.299 * r + 0.587 * gg + 0.114 * b;
+        const nl = CL(204 + (l - 170) * 0.56, 184, 238);
+        let R, G, B;
+        if (IS_LL) { R = nl + 21; G = nl - 7; B = nl - 15; }
+        else { R = nl + 20; G = nl - 8; B = nl - 14; }
+        d[k] = CL(R, 0, 255); d[k + 1] = CL(G, 0, 255); d[k + 2] = CL(B, 0, 255); d[k + 3] = 255;
+      }
+      gB.putImageData(id, 0, 0);
+      // 脸部妆容在独立 560² 小画布绘制（模糊滤镜只跑局部像素，避免 2048² 全图慢），最后贴回主贴图
+      const FOX = 96, FOY = 190, FS = 560;
+      const fc = document.createElement('canvas'); fc.width = FS; fc.height = FS;
+      const g = fc.getContext('2d');
+      g.drawImage(cv, FOX, FOY, FS, FS, 0, 0, FS, FS);
+      g.translate(-FOX, -FOY);
+
+      // 脸部重绘（皮肤 UV：脸区约 x 160..600, y 240..700；眼中心 (281,342)/(465,342)，鼻尖 (377,466)，唇 (377,548)）
+      const sham = (cx, cy, rx, ry, col, a) => {
+        g.save(); g.translate(cx, cy); g.scale(1, ry / rx);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+        gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(0.55, `rgba(${col},${a * 0.62})`); gr.addColorStop(1, `rgba(${col},0)`);
+        g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill(); g.restore();
+      };
+      const blurFn = (px, fn) => { g.save(); g.filter = `blur(${px}px)`; fn(); g.restore(); };
+      // 2a 脸部瓷肌底（椭圆柔边覆盖旧眼/旧唇/旧腮红）
+      g.save(); g.translate(377, 470); g.scale(1, 1.10);
+      const fg = g.createRadialGradient(0, -6, 30, 0, 0, 214);
+      fg.addColorStop(0, '#fdeeea'); fg.addColorStop(0.55, '#fae8e3'); fg.addColorStop(0.86, '#f6e1dc'); fg.addColorStop(0.955, 'rgba(246,225,220,0.985)'); fg.addColorStop(1, 'rgba(246,225,220,0)');
+      g.fillStyle = fg; g.beginPath(); g.arc(0, 0, 214, 0, Math.PI * 2); g.fill(); g.restore();
+      // 2b 轮廓阴影 / 高光（克制，避免鼻子被高光放大）
+      sham(238, 565, 50, 78, '160,116,112', 0.11); sham(516, 565, 50, 78, '160,116,112', 0.11);
+      sham(250, 505, 44, 28, '176,130,124', 0.07); sham(504, 505, 44, 28, '176,130,124', 0.07);
+      sham(360, 424, 7, 34, '162,118,114', 0.16); sham(394, 424, 7, 34, '162,118,114', 0.16);
+      sham(377, 484, 22, 8, '152,110,106', 0.18);
+      sham(377, 326, 96, 42, '255,250,246', 0.20);
+      sham(377, 424, 7, 36, '255,252,248', 0.30);
+      sham(377, 460, 9, 7, '255,252,248', 0.34);
+      sham(266, 466, 30, 16, '255,250,246', 0.16); sham(488, 466, 30, 16, '255,250,246', 0.16);
+      sham(377, 634, 26, 15, '255,250,246', 0.26);
+      // 2c 腮红（薄透冷粉）
+      sham(256, 504, 72, 48, '242,152,166', 0.28); sham(498, 504, 72, 48, '242,152,166', 0.28);
+      sham(377, 508, 46, 22, '242,160,170', 0.09);
+      // 2d 眼周底妆：只铺一层淡淡的粉棕柔影（眼睑/眼线/睫毛由眼睛贴图负责，避免与眼球网格重影）
+      for (const s of [-1, 1]) {
+        const ex = 377 + s * 92, ey = 342, ox = ex + s * 46;
+        sham(ex, ey, 62, 40, '186,140,134', 0.30);
+        sham(ex, ey - 20, 60, 28, '168,120,122', 0.20);
+        sham(ox, ey - 4, 36, 26, '128,86,92', 0.20);
+        sham(ex, ey + 40, 40, 10, '255,244,238', 0.22);
+      }
+      // 2e 细长微挑柔雾眉（灰茶棕，眉头淡、眉尾收细）
+      blurFn(0.9, () => {
+        for (const s of [-1, 1]) {
+          const pts = [
+            [377 + s * 46, 321, 4.4], [377 + s * 84, 310, 4.8], [377 + s * 120, 303, 4.0], [377 + s * 146, 305, 2.4], [377 + s * 157, 309, 1.1],
+          ];
+          for (let k = 0; k < pts.length - 1; k++) {
+            const a = pts[k], b = pts[k + 1];
+            for (let t = 0; t < 6; t++) {
+              const u = t / 6, x0 = LR(a[0], b[0], u), y0 = LR(a[1], b[1], u) - 1.3 * Math.sin(u * Math.PI), w0 = LR(a[2], b[2], u);
+              g.fillStyle = `rgba(98,74,64,${0.70 - 0.14 * u})`;
+              g.beginPath(); g.ellipse(x0, y0, 8.4, w0 * 0.5 + 0.9, s * -0.02, 0, Math.PI * 2); g.fill();
+            }
+          }
+        }
+      });
+      // 2f 唇妆：先柔边盖旧唇，再画小巧饱满的玫瑰砖红渐变唇（唇珠 M 形、下唇丰润、水光）
+      g.save(); g.filter = 'blur(7px)'; g.fillStyle = '#f9e6e1';
+      g.beginPath(); g.ellipse(377, 552, 90, 40, 0, 0, Math.PI * 2); g.fill(); g.restore();
+      // 唇体柔影
+      blurFn(3.0, () => { g.fillStyle = 'rgba(155,82,96,0.22)'; g.beginPath(); g.ellipse(377, 554, 52, 23, 0, 0, Math.PI * 2); g.fill(); });
+      const lipUp = () => {
+        g.beginPath(); g.moveTo(326, 550);
+        g.bezierCurveTo(340, 540, 352, 532, 362, 534);
+        g.quadraticCurveTo(377, 541, 392, 534);
+        g.bezierCurveTo(402, 532, 414, 540, 428, 550);
+        g.bezierCurveTo(408, 555, 346, 555, 326, 550); g.closePath();
+      };
+      const lipLo = () => {
+        g.beginPath(); g.moveTo(327, 550);
+        g.bezierCurveTo(346, 555, 408, 555, 427, 550);
+        g.bezierCurveTo(419, 572, 400, 584, 377, 584);
+        g.bezierCurveTo(354, 584, 335, 572, 327, 550); g.closePath();
+      };
+      const ug = g.createLinearGradient(377, 532, 377, 558);
+      ug.addColorStop(0, '#9c364c'); ug.addColorStop(0.55, '#b74a60'); ug.addColorStop(1, '#c96376');
+      blurFn(0.7, () => { lipUp(); g.fillStyle = ug; g.fill(); });
+      const lg = g.createLinearGradient(377, 548, 377, 588);
+      lg.addColorStop(0, '#be5066'); lg.addColorStop(0.48, '#d16d7f'); lg.addColorStop(0.85, '#ba465c'); lg.addColorStop(1, '#a3344b');
+      blurFn(0.6, () => { lipLo(); g.fillStyle = lg; g.fill(); });
+      // 唇缝 + 嘴角加深
+      blurFn(1.0, () => {
+        g.strokeStyle = 'rgba(104,28,46,0.78)'; g.lineWidth = 2.2; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(328, 550); g.quadraticCurveTo(377, 560, 426, 550); g.stroke();
+        sham(326, 550, 10, 7, '98,30,44', 0.28); sham(428, 550, 10, 7, '98,30,44', 0.28);
+      });
+      // 水光高光
+      blurFn(1.8, () => {
+        g.fillStyle = 'rgba(255,238,240,0.38)'; g.beginPath(); g.ellipse(377, 571, 17, 5, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,240,240,0.20)'; g.beginPath(); g.ellipse(364, 543, 7, 2.8, -0.2, 0, Math.PI * 2); g.fill();
+      });
+      // 2g 鼻头小高光 + 泪痣
+      blurFn(1.5, () => { g.fillStyle = 'rgba(255,250,248,0.34)'; g.beginPath(); g.ellipse(377, 460, 4.6, 3.6, 0, 0, Math.PI * 2); g.fill(); });
+      const moleX = IS_LL ? 512 : 240, moleY = IS_LL ? 392 : 390;
+      g.fillStyle = 'rgba(84,56,48,0.78)'; g.beginPath(); g.arc(moleX, moleY, 2.0, 0, Math.PI * 2); g.fill();
+
+      gB.drawImage(fc, FOX, FOY);
+      const skinTex = new T.CanvasTexture(cv);
+      skinTex.flipY = oldMap ? oldMap.flipY : false; skinTex.colorSpace = T.SRGBColorSpace; skinTex.anisotropy = 4; skinTex.needsUpdate = true;
+      const bm = body.material;
+      bm.map = skinTex; bm.emissiveMap = skinTex; bm.color.set(0xffffff); bm.emissive = new T.Color(0xfff2ec); bm.emissiveIntensity = 0.20;
+      bm.roughness = 0.50; bm.metalness = 0; bm.vertexColors = false; bm.needsUpdate = true;
+    } catch (e) { console.warn('[UBC] repaint skin failed', e); }
+
+// —— 3) 眼睛：按原 UV 布局重绘眼睛贴图（冷白瓷肌眼睑 + 深巧棕大虹膜 + 杏眼眼线/睫毛/粉棕眼影）；网格保持原状
+    const eyeMesh = meshes.find(o => o.name === 'Eyes');
+    if (eyeMesh) {
+      const ec = document.createElement('canvas'); ec.width = 512; ec.height = 512; const e = ec.getContext('2d');
+      // 3a 眼睑皮肤：与脸部一致的冷白瓷肌；眼窝淡淡粉棕晕染（上睑眼影 + 下睑卧蚕）
+      e.fillStyle = '#f6ded8'; e.fillRect(0, 0, 512, 512);
+      const erg = e.createRadialGradient(256, 252, 30, 256, 252, 190);
+      erg.addColorStop(0, 'rgba(246,222,216,0)'); erg.addColorStop(0.55, 'rgba(232,190,182,0.35)'); erg.addColorStop(1, 'rgba(246,222,216,0)');
+      e.fillStyle = erg; e.beginPath(); e.ellipse(256, 252, 210, 176, 0, 0, Math.PI * 2); e.fill();
+      e.save(); e.filter = 'blur(10px)';
+      e.fillStyle = 'rgba(172,118,118,0.55)'; e.beginPath(); e.ellipse(262, 214, 126, 46, 0.36, 0, Math.PI * 2); e.fill();
+      e.fillStyle = 'rgba(126,80,92,0.40)'; e.beginPath(); e.ellipse(358, 312, 52, 36, 0.36, 0, Math.PI * 2); e.fill();
+      e.fillStyle = 'rgba(168,116,120,0.36)'; e.beginPath(); e.ellipse(266, 356, 110, 22, 0.36, 0, Math.PI * 2); e.fill();
+      e.fillStyle = 'rgba(255,244,238,0.50)'; e.beginPath(); e.ellipse(266, 364, 86, 15, 0.36, 0, Math.PI * 2); e.fill();
+      e.restore();
+      // 3b 眼球（杏形，整体略向外下方倾斜 0.19rad，与原 UV 对位一致）
+      e.save(); e.translate(258, 270); e.rotate(0.40);
+      e.beginPath(); e.ellipse(0, 0, 134, 72, 0, 0, Math.PI * 2); e.closePath(); e.clip();
+      const sg = e.createLinearGradient(0, -72, 0, 72);
+      sg.addColorStop(0, '#e6d6d3'); sg.addColorStop(0.24, '#fffdfb'); sg.addColorStop(0.80, '#fdf9f6'); sg.addColorStop(1, '#f2e4e0');
+      e.fillStyle = sg; e.fillRect(-150, -90, 300, 180);
+      // 虹膜（大而圆，深巧棕，下缘琥珀透光）
+      const ix = 1, iy = -6, R = 65;
+      const ig = e.createRadialGradient(ix, iy - 10, 8, ix, iy, R);
+      ig.addColorStop(0, '#96684a'); ig.addColorStop(0.34, '#70452f'); ig.addColorStop(0.70, '#44281c'); ig.addColorStop(1, '#1b0e0a');
+      e.fillStyle = ig; e.beginPath(); e.arc(ix, iy, R, 0, Math.PI * 2); e.fill();
+      for (let k = 0; k < 46; k++) {
+        const a = k / 46 * Math.PI * 2, r0 = 27, r1 = R - 5 - (k % 3) * 2;
+        e.strokeStyle = k % 2 ? 'rgba(196,144,100,0.22)' : 'rgba(28,14,10,0.28)'; e.lineWidth = 1.6;
+        e.beginPath(); e.moveTo(ix + Math.cos(a) * r0, iy + Math.sin(a) * r0); e.lineTo(ix + Math.cos(a) * r1, iy + Math.sin(a) * r1); e.stroke();
+      }
+      e.strokeStyle = 'rgba(12,7,6,0.92)'; e.lineWidth = 6; e.beginPath(); e.arc(ix, iy, R - 2, 0, Math.PI * 2); e.stroke();
+      e.fillStyle = '#0c0706'; e.beginPath(); e.arc(ix, iy, 24, 0, Math.PI * 2); e.fill();
+      // 上睑投影
+      const ts = e.createLinearGradient(0, -72, 0, -18); ts.addColorStop(0, 'rgba(26,12,16,0.42)'); ts.addColorStop(1, 'rgba(26,12,16,0)');
+      e.fillStyle = ts; e.fillRect(-150, -90, 300, 82);
+      // 眼神光（大 + 小）+ 下缘透光
+      e.fillStyle = 'rgba(255,255,255,0.97)'; e.beginPath(); e.arc(ix - 18, iy - 20, 11.5, 0, Math.PI * 2); e.fill();
+      e.fillStyle = 'rgba(255,255,255,0.74)'; e.beginPath(); e.arc(ix + 18, iy + 18, 5.2, 0, Math.PI * 2); e.fill();
+      e.fillStyle = 'rgba(255,222,198,0.42)'; e.beginPath(); e.ellipse(ix, iy + 40, 20, 8, 0, 0, Math.PI * 2); e.fill();
+      e.restore();
+      // 3c 上眼线（沿上睑描粗，两端渐细收尖）+ 眼尾外拉 + 下睑淡线
+      const lidPt = (t, k) => { // 杏形上睑曲线：t 0→1 从左角到右角
+        const a = Math.PI * (1 - t), bx = Math.cos(a) * 134, by = -Math.sin(a) * 72;
+        return [258 + bx * Math.cos(0.40) - (by + k) * Math.sin(0.40), 270 + bx * Math.sin(0.40) + (by + k) * Math.cos(0.40)];
+      };
+      const strokeLid = (k, lw, col, t0, t1) => {
+        e.strokeStyle = col; e.lineCap = 'round'; e.lineJoin = 'round';
+        const N = 24;
+        for (let i = 0; i < N; i++) {
+          const u0 = i / N, u1 = (i + 1) / N, a = LR(t0, t1, u0), b = LR(t0, t1, u1);
+          const w = lw * (0.35 + 0.65 * Math.sin(Math.PI * (0.06 + 0.88 * u0)));
+          e.lineWidth = w; e.beginPath(); const p0 = lidPt(a, k), p1 = lidPt(b, k); e.moveTo(p0[0], p0[1]); e.lineTo(p1[0], p1[1]); e.stroke();
+        }
+      };
+      e.save(); e.filter = 'blur(1.4px)';
+      strokeLid(-2, 15, 'rgba(118,58,66,0.55)', 0.18, 0.82);   // 眼影下缘柔影
+      strokeLid(0, 13, 'rgba(26,15,19,0.94)', 0.08, 0.93);     // 主眼线
+      strokeLid(3, 6, 'rgba(92,52,52,0.45)', 0.14, 0.86);      // 双眼皮褶
+      e.restore();
+      // 3d 睫毛（沿上睑两侧各 5 根，根根分明上翘）
+      e.save(); e.strokeStyle = 'rgba(22,13,17,0.92)'; e.lineCap = 'round';
+      for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
+        const t = side < 0 ? 0.10 + k * 0.075 : 0.90 - k * 0.075, p0 = lidPt(t, -3);
+        const a = side < 0 ? Math.PI * 0.86 - k * 0.10 : Math.PI * 0.14 + k * 0.10, len = 16 + k * 3.2;
+        const ex = p0[0] + Math.cos(a) * len, ey = p0[1] + Math.sin(a) * len;
+        e.lineWidth = 4.4 - k * 0.5;
+        e.beginPath(); e.moveTo(p0[0], p0[1]); e.quadraticCurveTo(p0[0] + Math.cos(a) * len * 0.5, p0[1] + Math.sin(a) * len * 0.5 - 3, ex, ey - 3); e.stroke();
+      }
+      e.restore();
+      const eyeTex = new T.CanvasTexture(ec); eyeTex.flipY = false; eyeTex.colorSpace = T.SRGBColorSpace; eyeTex.anisotropy = 4; eyeTex.needsUpdate = true;
+      const em = eyeMesh.material; em.map = eyeTex; em.emissiveMap = eyeTex; em.color.set(0xffffff);
+      em.emissive = new T.Color(0xfff6f2); em.emissiveIntensity = 0.14; em.roughness = 0.18; em.metalness = 0; em.vertexColors = false; em.needsUpdate = true;
+    }
+
+    // —— 4) 骨骼附件组 & 静止位置
+    root.updateWorldMatrix(true, true);
+    const um = u.model || (u.model = root.getObjectByName('ubcModel'));
+    const restCache = {};
+    const restOf = (bn) => {
+      if (restCache[bn]) return restCache[bn];
+      const b = u.bones[bn], v = new T.Vector3();
+      if (b) { b.getWorldPosition(v); um.worldToLocal(v); }
+      restCache[bn] = v; return v;
+    };
+    const headRest = restOf('Head'), spineRest = restOf('spine_03'), neckRest = restOf('neck_01');
+    const attHead = attachOf('Head', 1), attSpine = attachOf('Spine', 1), attNeck = attachOf('neck', 1), attHips = attachOf('Hips', 1);
+    const localTo = (p, rest) => [p[0] - rest.x, p[1] - rest.y, p[2] - rest.z];
+
+    // —— 5) 中分长卷发（深茶棕/黑茶色大波浪；头冠 + 发际中分卷 + 脸侧波浪 + 背后长卷）
+    const hairTex = makeSimTex(256, 256, (c, w, h) => {
+      c.fillStyle = '#ddd5cf'; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 260; i++) {
+        const x = (i * 61 % w) + Math.sin(i * 2.1) * 3;
+        const m = i % 7;
+        c.strokeStyle = m === 0 ? 'rgba(255,252,248,0.60)' : (m === 1 ? 'rgba(92,80,74,0.42)' : (m === 2 ? 'rgba(170,156,146,0.46)' : 'rgba(220,208,198,0.30)'));
+        c.lineWidth = 0.5 + (i % 3) * 0.35;
+        c.beginPath(); c.moveTo(x, -6); c.bezierCurveTo(x + 4, h * 0.3, x - 4, h * 0.7, x + (i % 2 ? 2 : -2), h + 6); c.stroke();
+      }
+    });
+    hairTex.wrapS = hairTex.wrapT = T.RepeatWrapping; hairTex.repeat.set(1.4, 2.6);
+    const hairCol = IS_LL ? 0x33262b : 0x4b332b;
+    const hairHi = IS_LL ? 0x523c40 : 0x76523f;
+    const M_hair = new T.MeshPhysicalMaterial({ map: hairTex, color: hairCol, roughness: 0.40, metalness: 0.04, clearcoat: 0.30, clearcoatRoughness: 0.36, sheen: 0.40, sheenColor: new T.Color(hairHi), sheenRoughness: 0.45, emissive: new T.Color(hairCol), emissiveIntensity: 0.24, side: T.DoubleSide });
+    const M_hairHi = new T.MeshPhysicalMaterial({ color: hairHi, roughness: 0.34, metalness: 0.05, clearcoat: 0.34, clearcoatRoughness: 0.32, emissive: new T.Color(hairHi), emissiveIntensity: 0.26, side: T.DoubleSide });
+
+    const catmullPts = (pts, n) => {
+      const P = pts.map(p => new T.Vector3(p[0], p[1], p[2])); const out = [];
+      for (let k = 0; k < n; k++) {
+        const t = k / (n - 1) * (P.length - 1), i = Math.floor(Math.min(t, P.length - 1.0001)), f = t - i;
+        const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[Math.min(P.length - 1, i + 1)], p3 = P[Math.min(P.length - 1, i + 2)];
+        const f2 = f * f, f3 = f2 * f;
+        out.push(new T.Vector3(
+          0.5 * (2 * p1.x + (-p0.x + p2.x) * f + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * f2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * f3),
+          0.5 * (2 * p1.y + (-p0.y + p2.y) * f + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * f2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * f3),
+          0.5 * (2 * p1.z + (-p0.z + p2.z) * f + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * f2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * f3)
+        ));
+      }
+      return out;
+    };
+    const lockGeo = (pts, w, th, opt = {}) => {
+      const N = opt.seg || 40, SIDES = 8, SP = catmullPts(pts, N);
+      const ref = opt.ref || new T.Vector3(0, 0, 1), upv = new T.Vector3(), tng = new T.Vector3(), b1 = new T.Vector3(), b2 = new T.Vector3();
+      const P = [], UV = [], I = [];
+      for (let k = 0; k < N; k++) {
+        const s = k / (N - 1);
+        tng.copy(SP[Math.min(N - 1, k + 1)]).sub(SP[Math.max(0, k - 1)]); if (tng.lengthSq() < 1e-10) tng.set(0, -1, 0); tng.normalize();
+        b1.crossVectors(tng, ref); if (b1.lengthSq() < 0.02) { b1.crossVectors(tng, new T.Vector3(1, 0, 0)); } b1.normalize();
+        b2.crossVectors(b1, tng).normalize();
+        const tw = (opt.twist != null ? opt.twist : 0.48) * Math.sin(s * 3.1 + (opt.ph || 0));
+        if (tw) { const ct = Math.cos(tw), st = Math.sin(tw), q1 = b1.clone(), q2 = b2.clone(); b1.set(q1.x * ct + q2.x * st, q1.y * ct + q2.y * st, q1.z * ct + q2.z * st); b2.set(q2.x * ct - q1.x * st, q2.y * ct - q1.y * st, q2.z * ct - q1.z * st); }
+        const bulge = 0.84 + 0.30 * Math.sin(Math.PI * Math.min(1, s * 1.05));
+        const tipT = SX(0.70, 1, s);
+        const taper = (s < 0.10 ? 0.72 + 0.28 * (s / 0.10) : 1) * (1 - 0.93 * tipT * tipT);
+        const hw = w * 0.5 * bulge * taper, ht = th * 0.5 * (0.85 + 0.25 * bulge) * (1 - 0.55 * tipT);
+        for (let a = 0; a < SIDES; a++) {
+          const ang = a / SIDES * Math.PI * 2, ca = Math.cos(ang) * hw, sa = Math.sin(ang) * ht;
+          P.push(SP[k].x + b1.x * ca + b2.x * sa, SP[k].y + b1.y * ca + b2.y * sa, SP[k].z + b1.z * ca + b2.z * sa);
+          UV.push(a / SIDES, s * 3.2);
+        }
+        if (k < N - 1) for (let a = 0; a < SIDES; a++) {
+          const a0 = k * SIDES + a, a1 = k * SIDES + (a + 1) % SIDES, b0 = a0 + SIDES, b1i = a1 + SIDES;
+          I.push(a0, b0, a1, a1, b0, b1i);
+        }
+      }
+      const g2 = new T.BufferGeometry();
+      g2.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+      g2.setAttribute('uv', new T.Float32BufferAttribute(UV, 2));
+      g2.setIndex(I); g2.computeVertexNormals(); return g2;
+    };
+    const addLock = (att, rest, pts, w, th, mat, opt) => {
+      const lpts = pts.map(p => localTo(p, rest));
+      const m = new T.Mesh(lockGeo(lpts, w, th, opt || {}), mat);
+      m.castShadow = true; m.frustumCulled = false; att.add(m); return m;
+    };
+    const clearFront = (pts) => pts.map(p => { const z = p[1] < 1.45 ? Math.max(p[2], frontZ(p[0], p[1]) + 0.024) : p[2]; return [p[0], p[1], z]; });
+    const clearBack = (pts) => pts.map(p => { const z = p[1] < 1.46 ? Math.min(p[2], backZ(p[0], p[1]) - 0.022) : p[2]; return [p[0], p[1], z]; });
+
+    // 发壳（椭球剪裁：露出脸部，保留头顶/两侧/后脑）
+    {
+      const sg = new T.SphereGeometry(1, 40, 26, 0, Math.PI * 2, 0, Math.PI * 0.80);
+      sg.scale(0.102, 0.098, 0.114); sg.translate(0, 1.680, -0.014);
+      const pa = sg.attributes.position, ia = sg.index.array, keep = [];
+      for (let t = 0; t < ia.length; t += 3) {
+        const a = ia[t], b = ia[t + 1], c = ia[t + 2];
+        const cx = (pa.getX(a) + pa.getX(b) + pa.getX(c)) / 3, cy = (pa.getY(a) + pa.getY(b) + pa.getY(c)) / 3, cz = (pa.getZ(a) + pa.getZ(b) + pa.getZ(c)) / 3;
+        const cutFace = (cz > 0.022 && cy < 1.748 - 0.060 * SX(0.0, 0.092, Math.abs(cx)) && Math.abs(cx) < 0.098);
+        const cutUnder = (cy < 1.585 && cz > -0.005);
+        if (!cutFace && !cutUnder) keep.push(a, b, c);
+      }
+      sg.setIndex(keep); sg.computeVertexNormals();
+      const lm = new T.Mesh(sg, M_hair); const hp = localTo([0, 0, 0], headRest); lm.position.set(hp[0], hp[1], hp[2]);
+      lm.castShadow = true; lm.frustumCulled = false; attHead.add(lm);
+    }
+    // 中分线（细发缝，强调中分）
+    {
+      const M_part = new T.MeshBasicMaterial({ color: 0x2a1c17 });
+      addLock(attHead, headRest, [[0.0, 1.764, 0.070], [0.0, 1.775, 0.024], [0.0, 1.762, -0.042], [0.0, 1.734, -0.088]], 0.005, 0.003, M_part, { seg: 22, twist: 0 });
+    }
+    // 中分+脸侧长卷（头随动，发束更细更多、带扭转波浪）
+    for (const s of [-1, 1]) {
+      addLock(attHead, headRest, clearFront([
+        [s * 0.007, 1.730, 0.082], [s * 0.034, 1.724, 0.091], [s * 0.064, 1.702, 0.082], [s * 0.082, 1.660, 0.060],
+        [s * 0.079, 1.612, 0.062], [s * 0.089, 1.560, 0.076], [s * 0.081, 1.510, 0.090], [s * 0.098, 1.460, 0.096],
+        [s * 0.088, 1.410, 0.103], [s * 0.103, 1.360, 0.110], [s * 0.090, 1.310, 0.116], [s * 0.105, 1.260, 0.118],
+        [s * 0.092, 1.210, 0.116], [s * 0.086, 1.160, 0.108], [s * 0.080, 1.118, 0.102],
+      ]), 0.034, 0.019, M_hair, { seg: 48, twist: 0.55, ph: s * 0.8 });
+      // 中分帘式刘海：从发缝向前沿额角垂落，修饰发际线与额头
+      addLock(attHead, headRest, clearFront([
+        [s * 0.012, 1.752, 0.058], [s * 0.036, 1.744, 0.080], [s * 0.062, 1.716, 0.086], [s * 0.079, 1.680, 0.073],
+        [s * 0.086, 1.642, 0.060], [s * 0.090, 1.600, 0.064], [s * 0.097, 1.556, 0.080],
+      ]), 0.031, 0.014, M_hair, { seg: 34, twist: 0.30, ph: s * 0.4 });
+      addLock(attHead, headRest, clearFront([
+        [s * 0.014, 1.729, 0.086], [s * 0.050, 1.714, 0.088], [s * 0.074, 1.680, 0.074], [s * 0.078, 1.634, 0.066],
+        [s * 0.073, 1.594, 0.074], [s * 0.081, 1.552, 0.088], [s * 0.076, 1.514, 0.094], [s * 0.070, 1.486, 0.096],
+      ]), 0.019, 0.012, M_hair, { seg: 32, twist: 0.4, ph: 1.3 });
+      addLock(attHead, headRest, [
+        [s * 0.011, 1.740, 0.070], [s * 0.042, 1.745, 0.060], [s * 0.075, 1.725, 0.034], [s * 0.096, 1.686, -0.008],
+        [s * 0.102, 1.636, -0.042], [s * 0.104, 1.582, -0.074], [s * 0.101, 1.522, -0.098],
+      ], 0.037, 0.018, M_hair, { seg: 38, twist: 0.35, ph: s });
+      // 细高光发束（增加丝缎光泽层次）
+      addLock(attHead, headRest, clearFront([
+        [s * 0.040, 1.726, 0.088], [s * 0.072, 1.700, 0.082], [s * 0.088, 1.654, 0.070], [s * 0.086, 1.600, 0.072],
+        [s * 0.096, 1.546, 0.092], [s * 0.090, 1.492, 0.104], [s * 0.102, 1.438, 0.108],
+      ]), 0.006, 0.0045, M_hairHi, { seg: 30, twist: 0.3 });
+    }
+    // 后脑/背后长发：先铺一层宽发帘遮住后颈缝隙
+    addLock(attHead, headRest, [
+      [0, 1.712, -0.074], [0, 1.648, -0.100], [0, 1.570, -0.110], [0, 1.492, -0.112], [0, 1.404, -0.100],
+    ], 0.148, 0.030, M_hair, { seg: 30, twist: 0 });
+    for (const s of [-1, 1]) {
+      addLock(attHead, headRest, [
+        [s * 0.030, 1.736, -0.046], [s * 0.060, 1.708, -0.074], [s * 0.086, 1.658, -0.086], [s * 0.096, 1.588, -0.098],
+        [s * 0.100, 1.516, -0.106], [s * 0.098, 1.444, -0.114],
+      ], 0.044, 0.018, M_hair, { seg: 34, twist: 0.3, ph: s * 0.5 });
+    }
+    for (const x0 of [-0.036, 0, 0.036]) {
+      addLock(attHead, headRest, [
+        [x0 * 0.6, 1.738, -0.058], [x0, 1.686, -0.094], [x0 * 1.18, 1.606, -0.112], [x0 * 1.05, 1.524, -0.118], [x0 * 1.02, 1.446, -0.116],
+      ], 0.040, 0.018, M_hair, { seg: 34, twist: 0.25 });
+    }
+    // 垂到腰背的大波浪（挂上胸脊柱，避免弯腰/转头穿模）
+    const backLocks = IS_LL ? 7 : 6;
+    for (let k = 0; k < backLocks; k++) {
+      const x0 = (k - (backLocks - 1) / 2) * 0.031, ph = k * 1.35 + (IS_LL ? 0.4 : 0), amp = IS_LL ? 0.018 : 0.015;
+      const endY = IS_LL ? 1.020 + (k % 3) * 0.022 : 1.070 + (k % 2) * 0.026;
+      const pts = [
+        [x0 * 0.92, 1.468, -0.100], [x0 * 1.10, 1.400, -0.120], [x0 * 1.22 + Math.sin(ph) * amp, 1.330, -0.127],
+        [x0 * 1.12 - Math.sin(ph) * amp, 1.260, -0.131], [x0 * 1.28 + Math.sin(ph + 1) * amp, 1.190, -0.132],
+        [x0 * 1.18 - Math.sin(ph + 1) * amp * 0.7, 1.120, -0.128], [x0 * 1.12, endY, -0.122],
+      ];
+      addLock(attSpine, spineRest, clearBack(pts), 0.036, 0.016, M_hair, { seg: 44, twist: 0.7, ph: k * 0.9 });
+    }
+    // 垂在胸前的卷发（LL 更丰盈；挂脊柱贴合胸面）
+    const frontSide = IS_LL ? 2 : 1;
+    for (const s of [-1, 1]) {
+      for (let j = 0; j < frontSide; j++) {
+        const off = j * 0.016 * s, ph = j * 1.4 + (s > 0 ? 0.6 : 0);
+        const endY = (IS_LL ? 1.050 : 1.105) + j * 0.02;
+        const pts = clearFront([
+          [s * 0.090, 1.438, 0.094], [s * 0.106 + off * 0.4, 1.388, 0.104], [s * 0.099 - s * 0.012 + off, 1.335, 0.112],
+          [s * 0.118 + off * 0.3, 1.282, 0.118], [s * 0.103 - s * 0.012 + off, 1.228, 0.118], [s * 0.116 + off * 0.3, 1.174, 0.114],
+          [s * 0.102 - s * 0.010 + off * 0.6, 1.120, 0.110], [s * 0.108 + off * 0.3, endY, 0.106],
+        ]);
+        addLock(attSpine, spineRest, pts, j ? 0.024 : 0.031, j ? 0.013 : 0.016, M_hair, { seg: 40, twist: 0.6, ph: s * 1.1 + j });
+      }
+    }
+
+    // —— 6) 面料/五金材质
+    const pTex = makeSimTex(128, 128, (c, w, h) => {
+      c.fillStyle = '#26272e'; c.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 3) { c.fillStyle = 'rgba(255,255,255,0.022)'; c.fillRect(0, y, w, 1); }
+      for (let x = 4; x < w; x += 12) { c.fillStyle = 'rgba(154,156,170,0.82)'; c.fillRect(x, 0, 1.5, h); }
+    });
+    pTex.wrapS = pTex.wrapT = T.RepeatWrapping; pTex.anisotropy = 4;
+    const taupeTex = makeSimTex(64, 64, (c, w, h) => {
+      c.fillStyle = '#4b3932'; c.fillRect(0, 0, w, h);
+      for (let i = -h; i < w + h; i += 4) { c.strokeStyle = 'rgba(255,236,224,0.05)'; c.lineWidth = 1; c.beginPath(); c.moveTo(i, 0); c.lineTo(i + h, h); c.stroke(); }
+      for (let i = -h; i < w + h; i += 5) { c.strokeStyle = 'rgba(18,12,10,0.16)'; c.lineWidth = 1; c.beginPath(); c.moveTo(i + h, 0); c.lineTo(i, h); c.stroke(); }
+    });
+    taupeTex.wrapS = taupeTex.wrapT = T.RepeatWrapping; taupeTex.anisotropy = 4;
+    const laceTex = makeSimTex(128, 128, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = 'rgba(10,9,13,0.96)'; c.fillStyle = 'rgba(10,9,13,0.96)';
+      // 底部扇贝边 + 网格 + 花朵
+      c.lineWidth = 7; c.beginPath();
+      for (let x = 0; x <= w; x += 16) { if (x === 0) c.moveTo(x, h - 10); c.quadraticCurveTo(x + 8, h - 30, x + 16, h - 10); }
+      c.stroke();
+      c.lineWidth = 3.2;
+      for (let i = 0; i < 7; i++) {
+        const cx = 14 + (i % 4) * 32 + (i > 3 ? 16 : 0), cy = 26 + Math.floor(i / 4) * 40;
+        c.beginPath(); c.arc(cx, cy, 8, 0, Math.PI * 2); c.stroke();
+        for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; c.beginPath(); c.ellipse(cx + Math.cos(a) * 15, cy + Math.sin(a) * 15, 8, 5, a, 0, Math.PI * 2); c.fill(); }
+      }
+      c.lineWidth = 2; for (let y = 6; y < h; y += 14) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+      for (let x = 6; x < w; x += 14) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+    });
+    laceTex.wrapS = laceTex.wrapT = T.RepeatWrapping;
+    const M_pin = new T.MeshStandardMaterial({ map: pTex, color: 0xffffff, roughness: 0.82, metalness: 0.02, emissive: new T.Color(0x24252d), emissiveIntensity: 0.46, side: T.DoubleSide });
+    const M_pinSolid = new T.MeshStandardMaterial({ color: 0x30313a, roughness: 0.80, emissive: new T.Color(0x1f2026), emissiveIntensity: 0.42, side: T.DoubleSide });
+    const M_taupe = new T.MeshStandardMaterial({ map: taupeTex, color: 0xffffff, roughness: 0.86, metalness: 0.0, emissive: new T.Color(0x2e221e), emissiveIntensity: 0.46, side: T.DoubleSide });
+    const M_taupeDk = new T.MeshStandardMaterial({ color: 0x3d2d27, roughness: 0.84, emissive: new T.Color(0x241b18), emissiveIntensity: 0.40, side: T.DoubleSide });
+    const M_satin = new T.MeshStandardMaterial({ color: 0x121117, roughness: 0.42, metalness: 0.05, emissive: new T.Color(0x111116), emissiveIntensity: 0.36, side: T.DoubleSide });
+    const M_blackKnit = new T.MeshStandardMaterial({ color: 0x19181e, roughness: 0.80, metalness: 0.0, emissive: new T.Color(0x131318), emissiveIntensity: 0.32, side: T.DoubleSide });
+    const M_leather = new T.MeshStandardMaterial({ color: 0x16151a, roughness: 0.32, metalness: 0.06, emissive: new T.Color(0x15141a), emissiveIntensity: 0.26, side: T.DoubleSide });
+    const M_sole = new T.MeshStandardMaterial({ color: 0x0c0b0f, roughness: 0.62, metalness: 0.0, emissive: new T.Color(0x0b0a0d), emissiveIntensity: 0.20 });
+    const M_stock = new T.MeshStandardMaterial({ color: 0x1b191f, roughness: 0.56, metalness: 0.02, emissive: new T.Color(0x14131a), emissiveIntensity: 0.28, side: T.DoubleSide });
+    const M_lace = new T.MeshStandardMaterial({ map: laceTex, color: 0xffffff, roughness: 0.62, metalness: 0.0, emissive: new T.Color(0x0f0e12), emissiveIntensity: 0.25, alphaTest: 0.30, side: T.DoubleSide });
+    const M_gold = new T.MeshStandardMaterial({ color: 0xd8b16a, roughness: 0.28, metalness: 0.72, emissive: new T.Color(0x6d5427), emissiveIntensity: 0.35 });
+    const M_pearl = new T.MeshStandardMaterial({ color: 0xf4ece1, roughness: 0.22, metalness: 0.05, emissive: new T.Color(0xcabca8), emissiveIntensity: 0.40 });
+
+    // —— 7) 蒙皮外壳构造器（从身体网格筛选三角面 + 平面裁切 + 沿法线外扩，保留蒙皮权重）
+    const nMap = new Map(), nA = geo.attributes.normal.array;
+    for (let i = 0; i < nV; i++) {
+      let nx = nA[i * 3], ny = nA[i * 3 + 1], nz = nA[i * 3 + 2];
+      const px = posA[i * 3], py = posA[i * 3 + 1], pz = posA[i * 3 + 2];
+      if (Math.abs(px) < 0.18 && py > 0.90 && py < 1.20) { const dzc = pz + 0.01; if (px * nx + dzc * nz < 0 && nx * nx + nz * nz > 0.04) { nx = -nx; nz = -nz; } }
+      const key = Math.round(px * 1500) + ',' + Math.round(py * 1500) + ',' + Math.round(pz * 1500);
+      let e = nMap.get(key); if (!e) { e = [0, 0, 0]; nMap.set(key, e); }
+      e[0] += nx; e[1] += ny; e[2] += nz;
+    }
+    for (const e of nMap.values()) { const l = Math.hypot(e[0], e[1], e[2]) || 1; e[0] /= l; e[1] /= l; e[2] /= l; }
+    const smoothN = (x, y, z) => nMap.get(Math.round(x * 1500) + ',' + Math.round(y * 1500) + ',' + Math.round(z * 1500)) || [0, 0, 1];
+    const buildLayer = (name, mat, sel, planes, off, uvFn, ro) => {
+      const op = [], on = [], ou = [], osi = [], osw = [];
+      const mk = (i) => {
+        const p = [posA[i * 3], posA[i * 3 + 1], posA[i * 3 + 2]];
+        const n = smoothN(p[0], p[1], p[2]);
+        return { p, n, si: [siObj.getComponent(i, 0), siObj.getComponent(i, 1), siObj.getComponent(i, 2), siObj.getComponent(i, 3)], sw: [swObj.getComponent(i, 0), swObj.getComponent(i, 1), swObj.getComponent(i, 2), swObj.getComponent(i, 3)] };
+      };
+      const lerpV = (a, b, t) => {
+        const p = [LR(a.p[0], b.p[0], t), LR(a.p[1], b.p[1], t), LR(a.p[2], b.p[2], t)];
+        let nx = LR(a.n[0], b.n[0], t), ny = LR(a.n[1], b.n[1], t), nz = LR(a.n[2], b.n[2], t); const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+        const wm = new Map();
+        for (let k = 0; k < 4; k++) { wm.set(a.si[k], (wm.get(a.si[k]) || 0) + a.sw[k] * (1 - t)); wm.set(b.si[k], (wm.get(b.si[k]) || 0) + b.sw[k] * t); }
+        const arr = Array.from(wm.entries()).filter(e => e[1] > 1e-4).sort((p1, p2) => p2[1] - p1[1]).slice(0, 4);
+        let sum = 0; for (const e of arr) sum += e[1]; if (sum <= 0) sum = 1;
+        const si = [0, 0, 0, 0], sw = [0, 0, 0, 0]; for (let k = 0; k < arr.length; k++) { si[k] = arr[k][0]; sw[k] = arr[k][1] / sum; }
+        return { p, n: [nx, ny, nz], si, sw };
+      };
+      const inside = (v, pl) => pl.more ? v.p[pl.a] >= pl.val - 1e-7 : v.p[pl.a] <= pl.val + 1e-7;
+      const clipPoly = (poly, pl) => {
+        const out = [];
+        for (let i = 0; i < poly.length; i++) {
+          const A = poly[i], B = poly[(i + 1) % poly.length], ia = inside(A, pl), ib = inside(B, pl);
+          if (ia) out.push(A);
+          if (ia !== ib) { const t = (pl.val - A.p[pl.a]) / (B.p[pl.a] - A.p[pl.a]); out.push(lerpV(A, B, CL(t, 0, 1))); }
+        }
+        return out;
+      };
+      const emit = (v) => {
+        const nl = Math.hypot(v.n[0], v.n[1], v.n[2]) || 1, nx = v.n[0] / nl, ny = v.n[1] / nl, nz = v.n[2] / nl;
+        const x = v.p[0] + nx * off, y = v.p[1] + ny * off, z = v.p[2] + nz * off;
+        op.push(x, y, z); on.push(nx, ny, nz); osi.push(v.si[0], v.si[1], v.si[2], v.si[3]); osw.push(v.sw[0], v.sw[1], v.sw[2], v.sw[3]);
+        if (uvFn) { const uv = uvFn(x, y, z); ou.push(uv[0], uv[1]); } else ou.push(0, 0);
+      };
+      const triN = (idxArr ? idxArr.length : nV) / 3;
+      for (let t = 0; t < triN; t++) {
+        const a = idxArr ? idxArr[t * 3] : t * 3, b = idxArr ? idxArr[t * 3 + 1] : t * 3 + 1, c = idxArr ? idxArr[t * 3 + 2] : t * 3 + 2;
+        const cx = (posA[a * 3] + posA[b * 3] + posA[c * 3]) / 3, cy = (posA[a * 3 + 1] + posA[b * 3 + 1] + posA[c * 3 + 1]) / 3, cz = (posA[a * 3 + 2] + posA[b * 3 + 2] + posA[c * 3 + 2]) / 3;
+        const aw = (W.arm[a] + W.arm[b] + W.arm[c]) / 3, hw = (W.hand[a] + W.hand[b] + W.hand[c]) / 3, hdw = (W.head[a] + W.head[b] + W.head[c]) / 3;
+        if (!sel(cx, cy, cz, aw, hw, hdw)) continue;
+        let poly = [mk(a), mk(b), mk(c)];
+        for (const pl of (planes || [])) { poly = clipPoly(poly, pl); if (poly.length < 3) break; }
+        if (poly.length < 3) continue;
+        for (let k = 1; k < poly.length - 1; k++) { emit(poly[0]); emit(poly[k]); emit(poly[k + 1]); }
+      }
+      if (!op.length) return null;
+      const lg = new T.BufferGeometry();
+      lg.setAttribute('position', new T.Float32BufferAttribute(op, 3));
+      lg.setAttribute('normal', new T.Float32BufferAttribute(on, 3));
+      lg.setAttribute('uv', new T.Float32BufferAttribute(ou, 2));
+      lg.setAttribute('skinIndex', new T.Uint16BufferAttribute(new Uint16Array(osi), 4));
+      lg.setAttribute('skinWeight', new T.Float32BufferAttribute(osw, 4));
+      lg.computeBoundingSphere();
+      const sm = new T.SkinnedMesh(lg, mat); sm.name = name; sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false; sm.renderOrder = ro || 2;
+      body.parent.add(sm); sm.position.copy(body.position); sm.quaternion.copy(body.quaternion); sm.scale.copy(body.scale);
+      sm.bind(body.skeleton, body.bindMatrix);
+      u.meshes.push(sm); rig.ubcMeshes.push(sm); return sm;
+    };
+    const pelvisBoneIdx = Math.max(0, boneNames.indexOf('pelvis'));
+    const skinnedRigid = (name, g2, mat, ro) => {
+      const n2 = g2.attributes.position.count, si = new Uint16Array(n2 * 4), sw = new Float32Array(n2 * 4);
+      for (let i = 0; i < n2; i++) { si[i * 4] = pelvisBoneIdx; sw[i * 4] = 1; }
+      g2.setAttribute('skinIndex', new T.Uint16BufferAttribute(si, 4));
+      g2.setAttribute('skinWeight', new T.Float32BufferAttribute(sw, 4));
+      g2.computeBoundingSphere();
+      const sm = new T.SkinnedMesh(g2, mat); sm.name = name; sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false; sm.renderOrder = ro || 3;
+      body.parent.add(sm); sm.position.copy(body.position); sm.quaternion.copy(body.quaternion); sm.scale.copy(body.scale);
+      sm.bind(body.skeleton, body.bindMatrix);
+      u.meshes.push(sm); rig.ubcMeshes.push(sm); return sm;
+    };
+    const uvPin = (x, y, z) => [(x * 0.72 + z * 0.58) * 10, y * 5];
+    const uvTaupe = (x, y, z) => [(x * 0.8 + z * 0.6) * 7, y * 7];
+
+    // 百褶短裙 / 西装下摆（椭圆环 + 刀褶；刚性挂骨盆）
+    const skirtGeo = (o) => {
+      const rows = o.rows || 10, pleats = o.pleats || 16, seg = o.seg || Math.round(pleats * 6);
+      const pos = [], uv = [], idx = [];
+      for (let iy = 0; iy <= rows; iy++) {
+        const t = iy / rows, tp = Math.pow(t, o.pow || 0.62);
+        const y = LR(o.yTop, o.yBot, t) + (o.hemWave ? o.hemWave * Math.sin(0) : 0);
+        const rx = LR(o.rxTop, o.rxBot, tp), rzF = LR(o.rzTopF, o.rzBotF, tp), rzB = LR(o.rzTopB, o.rzBotB, tp);
+        for (let it = 0; it <= seg; it++) {
+          const th = it / seg * Math.PI * 2;
+          const ph = th / (Math.PI * 2) * pleats, f = ph - Math.floor(ph);
+          const tri = (f * 2 - 1), pt = Math.pow(t, 0.75);
+          const rad = 1 + (o.depth || 0) * pt * tri;
+          const rz = Math.cos(th) >= 0 ? rzF : rzB;
+          const x = rx * rad * Math.sin(th), z = 0.0 + rz * rad * Math.cos(th);
+          let yy = y;
+          if (o.hemWave) yy += o.hemWave * t * Math.cos(th * pleats * 0.5) * 0.5;
+          pos.push(x, yy, z);
+          uv.push(it / seg * pleats * 1.15, (o.uvV || 4.5) * (1 - t));
+        }
+      }
+      for (let iy = 0; iy < rows; iy++) for (let it = 0; it < seg; it++) {
+        const th0 = it / seg * Math.PI * 2, th1 = (it + 1) / seg * Math.PI * 2;
+        if (o.openFront) { const fc = (th0 + th1) / 2; if (fc < o.openFront || fc > Math.PI * 2 - o.openFront) continue; }
+        const a = iy * (seg + 1) + it, b = a + 1, c = a + (seg + 1), dd = c + 1;
+        idx.push(a, c, b, b, c, dd);
+      }
+      const g2 = new T.BufferGeometry();
+      g2.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      g2.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+      g2.setIndex(idx); g2.computeVertexNormals(); return g2;
+    };
+
+    // —— 8) 腿部黑过膝袜 + 乐福鞋/玛丽珍鞋（两套共用基底）
+    const stockTopY = IS_LL ? 0.660 : 0.632;
+    buildLayer(IS_LL ? 'llStock' : 'ccStock', M_stock, (cx, cy, cz, aw, hw) => cy < stockTopY + 0.08 && Math.abs(cx) > 0.012 && aw < 0.2, [{ a: 1, more: false, val: stockTopY }], 0.0046, null, 2);
+    if (!IS_LL) buildLayer('ccStockLace', M_lace, (cx, cy, cz, aw, hw) => cy > 0.60 && cy < 0.78 && Math.abs(cx) > 0.02 && aw < 0.2, [{ a: 1, more: true, val: 0.632 }, { a: 1, more: false, val: 0.728 }], 0.0082, (x, y, z) => [Math.atan2(x, z) * 2.4, (y - 0.632) * 12], 3);
+    buildLayer(IS_LL ? 'llShoes' : 'ccShoes', M_leather, (cx, cy, cz, aw, hw) => cy < 0.16 && Math.abs(cx) > 0.02 && aw < 0.2, [{ a: 1, more: false, val: 0.112 }], 0.0115, null, 4);
+    // 鞋底/厚底 + 鞋面横带（挂脚骨）
+    for (const [bn, sx] of [['LeftFoot', 1], ['RightFoot', -1]]) {
+      const att = attachOf(bn, 1); if (!att) continue;
+      const fr = restOf(bn);
+      const mk = (g2, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new T.Mesh(g2, m); o.position.set(x - fr.x, y - fr.y, z - fr.z); o.rotation.set(rx, ry, rz); o.castShadow = true; att.add(o); return o; };
+      const cx = sx * 0.125, soleH = IS_LL ? 0.040 : 0.028;
+      mk(new T.BoxGeometry(IS_LL ? 0.112 : 0.104, soleH, 0.250), M_sole, cx, soleH * 0.5 + 0.004, 0.002);
+      mk(new T.BoxGeometry(IS_LL ? 0.106 : 0.098, 0.030, 0.070), M_sole, cx, soleH + 0.012, -0.086);
+      if (IS_LL) {
+        mk(new T.BoxGeometry(0.104, 0.020, 0.038), M_leather, cx, 0.088, 0.016, 0.18, 0, 0);        // 玛丽珍脚背带
+        mk(new T.BoxGeometry(0.018, 0.014, 0.022), M_gold, cx + sx * 0.048, 0.094, 0.018);           // 小银扣
+        mk(new T.SphereGeometry(0.036, 14, 10), M_leather, cx, 0.062, 0.080, 0, 0, 0).scale.set(1.35, 0.72, 1.10);  // 圆头
+      } else {
+        mk(new T.BoxGeometry(0.100, 0.022, 0.052), M_leather, cx, 0.082, 0.004, 0.16, 0, 0);        // 乐福鞋横带
+        mk(new T.BoxGeometry(0.024, 0.012, 0.014), M_gold, cx, 0.094, 0.005);                        // 金色小饰扣
+        mk(new T.SphereGeometry(0.034, 14, 10), M_leather, cx, 0.052, 0.086, 0, 0, 0).scale.set(1.28, 0.60, 1.15);
+      }
+    }
+
+    // —— 9) 两套服装
+    const addBow = (att, rest, p, sc, mat) => {
+      const grp = new T.Group(); grp.position.set(p[0] - rest.x, p[1] - rest.y, p[2] - rest.z);
+      const sg = new T.SphereGeometry(1, 14, 10);
+      for (const s of [-1, 1]) {
+        const loop = new T.Mesh(sg, mat); loop.scale.set(0.027 * sc, 0.016 * sc, 0.008 * sc); loop.position.set(s * 0.022 * sc, 0.004 * sc, 0); loop.rotation.z = s * 0.34; loop.castShadow = true; grp.add(loop);
+        const loop2 = new T.Mesh(sg, mat); loop2.scale.set(0.013 * sc, 0.010 * sc, 0.007 * sc); loop2.position.set(s * 0.010 * sc, 0, 0.002); loop2.rotation.z = s * 0.25; grp.add(loop2);
+        const tail = new T.Mesh(new T.BoxGeometry(0.012 * sc, 0.044 * sc, 0.005 * sc), mat); tail.position.set(s * 0.012 * sc, -0.026 * sc, -0.001); tail.rotation.z = s * 0.36; grp.add(tail);
+      }
+      const knot = new T.Mesh(sg, mat); knot.scale.set(0.010 * sc, 0.010 * sc, 0.009 * sc); knot.position.set(0, 0, 0.004); grp.add(knot);
+      att.add(grp); return grp;
+    };
+    const addRibbon = (att, rest, pA, pB, width, mat, bulge) => {
+      const mid = [(pA[0] + pB[0]) / 2, (pA[1] + pB[1]) / 2, Math.max(pA[2], pB[2]) + (bulge || 0.004)];
+      const pts = [pA, mid, pB], P = [], I = [];
+      for (let i = 0; i < 3; i++) {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(2, i + 1)];
+        let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+        const nx = -dy * width * 0.5, ny = dx * width * 0.5;
+        P.push(pts[i][0] + nx - rest.x, pts[i][1] + ny - rest.y, pts[i][2] - rest.z, pts[i][0] - nx - rest.x, pts[i][1] - ny - rest.y, pts[i][2] - rest.z);
+        if (i < 2) { const a0 = i * 2; I.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
+      }
+      const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g2.setIndex(I); g2.computeVertexNormals();
+      const m = new T.Mesh(g2, mat); m.castShadow = true; m.frustumCulled = false; att.add(m); return m;
+    };
+
+    if (!IS_LL) {
+      // —— CC：炭黑细条纹收腰西装（翻领+一粒扣收腰+伞摆下摆+三扣）+ 细百褶同料短裙 + 黑吊带 + 领结 + 颈链 + 蕾丝边长袜 + 乐福鞋
+      const uvPinS = uvPin;
+      // 躯干壳：水平裁切保证下摆/领口齐整；颈部由头权重(hdw)自然挖出
+      buildLayer('ccBlazerTorso', M_pin, (cx, cy, cz, aw, hw, hdw) => cy > 1.03 && cy < 1.50 && Math.abs(cx) < 0.20 && aw < 0.50 && hdw < 0.30 && !(cy > 1.435 && Math.abs(cx) < 0.050), [{ a: 1, more: true, val: 1.100 }, { a: 1, more: false, val: 1.472 }], 0.0135, uvPinS, 3);
+      // 袖子：含整个肩臂混合区（与躯干壳重叠），袖口用布带环收口盖住三角锯齿
+      buildLayer('ccSleeves', M_pin, (cx, cy, cz, aw, hw, hdw) => aw > 0.36 && hw < 0.52 && hdw < 0.28 && cy > 0.90, null, 0.0125, uvPinS, 3);
+      for (const [eb, cb] of [['lowerarm_l', 'LeftForeArm'], ['lowerarm_r', 'RightForeArm']]) {
+        const E = restOf(eb), Wp = restOf(eb === 'lowerarm_l' ? 'hand_l' : 'hand_r');
+        const dir = new T.Vector3().subVectors(Wp, E).normalize();
+        const att = attachOf(cb, 1); if (!att) continue;
+        const cuff = new T.Mesh(new T.CylinderGeometry(0.036, 0.041, 0.065, 20, 1, true), M_pinSolid);
+        cuff.position.set((Wp.x - E.x) * 0.86, (Wp.y - E.y) * 0.86, (Wp.z - E.z) * 0.86);
+        cuff.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
+        cuff.castShadow = true; att.add(cuff);
+        const trim = new T.Mesh(new T.TorusGeometry(0.040, 0.0028, 6, 22), M_satin);
+        trim.position.copy(cuff.position); trim.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), dir); att.add(trim);
+      }
+      // 西装伞摆下摆（前中开衩，露出里面百褶短裙）；裙腰放大到包住收紧后的腰胯
+      skinnedRigid('ccPeplum', skirtGeo({ yTop: 1.112, yBot: 0.938, rxTop: 0.142, rxBot: 0.292, rzTopF: 0.120, rzBotF: 0.210, rzTopB: 0.108, rzBotB: 0.280, pleats: 12, depth: 0.048, rows: 10, openFront: 0.10, pow: 0.42, uvV: 5 }), M_pin, 4);
+      skinnedRigid('ccSkirt', skirtGeo({ yTop: 1.108, yBot: 0.805, rxTop: 0.140, rxBot: 0.272, rzTopF: 0.113, rzBotF: 0.198, rzTopB: 0.106, rzBotB: 0.262, pleats: 16, depth: 0.070, rows: 9, pow: 0.45, uvV: 5 }), M_pin, 3);
+      // 内搭黑色针织吊带（深 V 里露出的黑色内搭）
+      {
+        const rows = 12, cols = 8, P = [], UV = [], I = [];
+        for (let r = 0; r <= rows; r++) {
+          const y = LR(1.232, 1.440, r / rows), hw = 0.009 + (y - 1.235) * 0.325;
+          for (let c = 0; c <= cols; c++) {
+            const x = LR(-hw, hw, c / cols), z = frontZ(x, y) + 0.026 + 0.003 * Math.sin((c / cols) * Math.PI);
+            P.push(x - spineRest.x, y - spineRest.y, z - spineRest.z); UV.push(c / cols * 4, r / rows * 4);
+          }
+        }
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c; I.push(a, a + 1, a + cols + 1, a + 1, a + cols + 2, a + cols + 1); }
+        const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g2.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g2.setIndex(I); g2.computeVertexNormals();
+        const m = new T.Mesh(g2, M_blackKnit); m.castShadow = true; attSpine.add(m);
+      }
+      // 翻领（沿 V 领两侧的窄驳领，细条纹）
+      const lapX = (y, s) => s * Math.max(0.006, 0.007 + (y - 1.236) * 0.325);
+      for (const s of [-1, 1]) {
+        const rows = 10, P = [], UV = [], I = [];
+        for (let r = 0; r <= rows; r++) {
+          const y = LR(1.238, 1.440, r / rows);
+          const xIn = lapX(y, s);
+          const xOut = s * (Math.abs(xIn) + LR(0.008, 0.040, Math.pow(r / rows, 0.8)));
+          for (let c = 0; c <= 1; c++) {
+            const x = c ? xOut : xIn, z = frontZ(x, y) + (c ? 0.030 : 0.034);
+            P.push(x - spineRest.x, y - spineRest.y, z - spineRest.z); UV.push((c * 0.8 + y * 2.2), y * 5);
+          }
+          if (r < rows) { const a = r * 2; if (s > 0) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); else I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        }
+        const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g2.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g2.setIndex(I); g2.computeVertexNormals();
+        const m = new T.Mesh(g2, M_pin); m.castShadow = true; attSpine.add(m);
+        // 驳领深色边线
+        const edgePts = [], eI = [];
+        for (let r = 0; r <= rows; r++) {
+          const y = LR(1.238, 1.440, r / rows), xOut = s * (Math.abs(lapX(y, s)) + LR(0.008, 0.040, Math.pow(r / rows, 0.8)));
+          const z = frontZ(xOut, y) + 0.031, w = 0.0032;
+          edgePts.push(xOut - spineRest.x, y - spineRest.y, z - spineRest.z - w, xOut - spineRest.x, y - spineRest.y, z - spineRest.z + w);
+          if (r < rows) { const a = r * 2; eI.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+        }
+        const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.Float32BufferAttribute(edgePts, 3)); eg.setIndex(eI); eg.computeVertexNormals();
+        const em = new T.Mesh(eg, M_satin); attSpine.add(em);
+      }
+      // 三粒扣
+      for (const [yy, att, rest] of [[1.235, attSpine, spineRest], [1.168, attSpine, spineRest], [1.104, attHips, restOf('pelvis')]]) {
+        const bm = new T.Mesh(new T.CylinderGeometry(0.0075, 0.0075, 0.0045, 16), M_satin);
+        bm.rotation.x = Math.PI / 2; bm.position.set(-rest.x, yy - rest.y, frontZ(0.0, yy) + 0.031 - rest.z); bm.castShadow = true; att.add(bm);
+      }
+      // 领口黑蝴蝶结
+      addBow(attSpine, spineRest, [0, 1.404, frontZ(0, 1.404) + 0.033], 0.95, M_satin);
+      // 黑色颈链 + 小吊坠
+      {
+        const rr = 0.045, cz = (neckFZ + neckBZ) / 2, rz = (neckFZ - neckBZ) / 2 + 0.003;
+        const band = new T.Mesh(new T.TorusGeometry(rr, 0.0042, 8, 40), M_satin);
+        band.rotation.x = Math.PI / 2; band.position.set(0 - neckRest.x, 1.463 - neckRest.y, cz - neckRest.z); band.scale.set(1, rz / rr * 0.98, 1); attNeck.add(band);
+        const pend = new T.Mesh(new T.SphereGeometry(0.008, 12, 10), M_satin);
+        pend.scale.set(0.78, 1.15, 0.42); pend.position.set(0 - neckRest.x, 1.446 - neckRest.y, neckFZ + 0.009 - neckRest.z); attNeck.add(pend);
+        const ring = new T.Mesh(new T.TorusGeometry(0.0045, 0.0012, 6, 14), M_gold);
+        ring.position.set(0 - neckRest.x, 1.454 - neckRest.y, neckFZ + 0.008 - neckRest.z); attNeck.add(ring);
+      }
+      // 收腰细皮带 + 金扣
+      {
+        const hr = restOf('pelvis');
+        const belt = new T.Mesh(new T.CylinderGeometry(1, 1, 0.030, 48, 1, true), M_leather);
+        belt.scale.set(0.140, 1, 0.122); belt.position.set(-hr.x, 1.106 - hr.y, -0.002 - hr.z); belt.castShadow = true; attHips.add(belt);
+        const bk = new T.Mesh(new T.BoxGeometry(0.030, 0.024, 0.006), M_gold);
+        bk.position.set(-hr.x, 1.106 - hr.y, 0.122 - hr.z); attHips.add(bk);
+        const bk2 = new T.Mesh(new T.BoxGeometry(0.016, 0.012, 0.008), M_satin);
+        bk2.position.set(-hr.x, 1.106 - hr.y, 0.124 - hr.z); attHips.add(bk2);
+      }
+    } else {
+      // —— LL：深褐莫兰迪抹胸式束腰衣（水平裁切的胸衣上沿 + 细肩带 + 胸前黑丝带交叉绑带与蝴蝶结 + 尖角下摆）+ 同色百褶超短裙 + 素面过膝袜 + 玛丽珍厚底鞋
+      buildLayer('llBodice', M_taupe, (cx, cy, cz, aw, hw, hdw) => cy > 1.03 && cy < 1.50 && Math.abs(cx) < 0.20 && aw < 0.46 && hdw < 0.22, [{ a: 1, more: true, val: 1.088 }, { a: 1, more: false, val: 1.348 }], 0.0115, uvTaupe, 3);
+      // 细肩带（前胸→肩顶→后背，随上胸骨骼）
+      for (const s of [-1, 1]) {
+        addLock(attSpine, spineRest, [
+          [s * 0.068, 1.322, frontZ(s * 0.068, 1.322) + 0.022], [s * 0.075, 1.382, 0.072], [s * 0.079, 1.432, 0.036],
+          [s * 0.082, 1.468, 0.0], [s * 0.079, 1.432, -0.040], [s * 0.075, 1.382, -0.070], [s * 0.068, 1.328, backZ(s * 0.068, 1.328) - 0.020],
+        ], 0.020, 0.010, M_taupe, { seg: 26, twist: 0.08 });
+      }
+      skinnedRigid('llSkirt', skirtGeo({ yTop: 1.116, yBot: 0.798, rxTop: 0.140, rxBot: 0.282, rzTopF: 0.113, rzBotF: 0.204, rzTopB: 0.106, rzBotB: 0.270, pleats: 14, depth: 0.074, rows: 10, pow: 0.45, uvV: 5, hemWave: 0.008 }), M_taupe, 3);
+      // 尖角下摆（前片两片覆在裙面上）
+      {
+        const rows = 7, cols = 6;
+        for (const s of [-1, 1]) {
+          const P = [], UV = [], I = [];
+          for (let r = 0; r <= rows; r++) {
+            const v = r / rows, y = LR(1.115, 0.952, v), half = 0.33 * (1 - 0.90 * v) + 0.02 * v;
+            for (let c = 0; c <= cols; c++) {
+              const u = c / cols * 2 - 1, th = s * (0.56 + u * half);
+              const tp = Math.pow(CL((1.106 - y) / (1.106 - 0.798), 0, 1), 0.60);
+              const rx = LR(0.140, 0.282, tp) * 1.085, rzF = LR(0.113, 0.204, tp) * 1.08, rzB = LR(0.106, 0.270, tp) * 1.08;
+              const rz = Math.cos(th) >= 0 ? rzF : rzB;
+              const x = rx * Math.sin(th), z = rz * Math.cos(th) + 0.014;
+              P.push(x, y + 0.004 * Math.sin(v * 9), z); UV.push(c / cols * 2, (1 - v) * 3);
+            }
+          }
+          for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c; I.push(a, a + cols + 1, a + 1, a + 1, a + cols + 1, a + cols + 2); }
+          const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g2.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g2.setIndex(I); g2.computeVertexNormals();
+          skinnedRigid('llTail' + (s < 0 ? 'L' : 'R'), g2, M_taupeDk, 4);
+        }
+      }
+      // 胸前黑色交叉绑带 + 3 个小蝴蝶结
+      const laceYs = [1.326, 1.286, 1.244, 1.196, 1.148, 1.104];
+      for (let k = 0; k < laceYs.length - 1; k++) {
+        const yA = laceYs[k], yB = laceYs[k + 1], hw = 0.026;
+        for (const s of [-1, 1]) {
+          const pA = [s * hw, yA, frontZ(s * hw, yA) + 0.019], pB = [-s * hw, yB, frontZ(-s * hw, yB) + 0.019];
+          addRibbon(attSpine, spineRest, pA, pB, 0.0085, M_satin, 0.004);
+        }
+      }
+      for (const yy of [1.326, 1.242, 1.148]) addBow(attSpine, spineRest, [0, yy, frontZ(0, yy) + 0.027], 0.72, M_satin);
+      // 细黑颈带（LL 素简 choker）
+      {
+        const rr = 0.045, cz = (neckFZ + neckBZ) / 2, rz = (neckFZ - neckBZ) / 2 + 0.003;
+        const band = new T.Mesh(new T.TorusGeometry(rr, 0.0032, 8, 40), M_satin);
+        band.rotation.x = Math.PI / 2; band.position.set(0 - neckRest.x, 1.466 - neckRest.y, cz - neckRest.z); band.scale.set(1, rz / rr * 0.98, 1); attNeck.add(band);
+      }
+    }
+
+    // 登记服装调试信息（供验收）
+    rig.ubcClothDebug = { styled: true, variant: IS_LL ? 'LL' : 'CC', meshes: u.meshes.filter(o => /^ubcCloth_|^cc|^ll/.test(o.name || '')).map(o => o.name) };
+    rig.dress = true;
+  }
+
   function finishUBC(gltf) {
     const um = gltf.scene; um.name = 'ubcModel';
     root.add(um);
@@ -7156,73 +8005,13 @@ function buildResident(variant) {
       const fn = fm[1], j = +fm[2] - 1;
       u.fingers.push({ b: o, q0: o.quaternion.clone(), w: _fJ[fn][j] * _fS[fn], side: fm[3], thumb: fn === 'thumb' });
     }
-    const hairPick = IS_LL ? 'Hair_Long' : 'Hair_Buns';
-    const hairTint = IS_LL ? 0x1c1a22 : 0x7d6457;      // LL 蓝黑长直 / CC 灰棕丸子头
-    const browTint = IS_LL ? 0x6a5248 : 0x8d6f5c;      // 眉毛改柔和棕褐，避免粗黑压眼
-    const eiBase = 0.24;
-    for (const o of meshes) {
-      o.castShadow = true; o.frustumCulled = false;
-      const nm = o.name || '';
-      const isHair = /^Hair_/.test(nm);
-      if (isHair) o.visible = (nm === hairPick);
-      if (nm === 'Eyebrows') o.visible = true;
-      const m = o.material;
-      if (m) {
-        m.metalness = 0; m.vertexColors = false;   // 底模带 COLOR_0 顶点色（会把身体染成蓝色紧身衣），关闭后用纯肤色贴图
-        if (m.map) { m.map.colorSpace = THREE.SRGBColorSpace; m.map.anisotropy = 4; m.emissiveMap = m.map; }
-        if (nm === 'Eyes') { m.roughness = 0.22; m.color.set(0xffffff); m.emissive = new THREE.Color(0xffffff); m.emissiveIntensity = 0.12; }
-        else if (nm === 'Eyebrows') { m.roughness = 0.7; m.color.set(browTint); m.emissive = new THREE.Color(browTint); m.emissiveIntensity = 0.15; }
-        else if (isHair) { m.roughness = 0.58; m.color.set(hairTint); m.emissive = new THREE.Color(hairTint); m.emissiveIntensity = 0.24; m.side = THREE.DoubleSide; }
-        else { m.roughness = 0.52; m.color.setRGB(1.05, 1.02, 1.01); m.emissive = new THREE.Color(0xfff5ef); m.emissiveIntensity = 0.16; }   // 白皙冷粉肤色（贴图已重着色，轻微提亮阴影面）
-        m.needsUpdate = true;
-      }
-      // 眉毛修形（UBC）：收短内端 + 压薄 + 柔和上挑眉峰、眉尾轻落，脸更秀气精致
-      if (nm === 'Eyebrows' && o.geometry && o.geometry.attributes.position && !o.userData._refined) {
-        const gp = o.geometry.attributes.position;
-        for (let vi = 0; vi < gp.count; vi++) {
-          const x = gp.getX(vi), y = gp.getY(vi), s = x < 0 ? -1 : 1, ax = Math.abs(x);
-          // 原 Eyebrows 含上下两层：下层 y∈[1.649,1.663] 是副眉/下折线，塌缩隐藏；只精修上层主眉
-          if (y < 1.666) { gp.setXYZ(vi, 0, 1.60, 0); continue; }
-          const nx = 0.0172 + (ax - 0.0102) * 0.82;
-          let ny = 1.6698 + 0.40 * (y - 1.6698);
-          ny += 0.0026 * Math.exp(-Math.pow((nx - 0.0335) / 0.0115, 2));
-          const tt = Math.max(0, Math.min(1, (nx - 0.043) / 0.017)); ny -= 0.0048 * tt * tt * (3 - 2 * tt);
-          gp.setX(vi, s * nx); gp.setY(vi, ny);
-        }
-        gp.needsUpdate = true; o.geometry.computeVertexNormals(); o.userData._refined = true;
-      }
-      // 脸型精修（UBC 底模 Body）：鼻翼鼻尖收窄、前突微减；下颌两侧内收，脸更秀气精致
-      if ((nm === 'Body' || nm === 'Superhero_Female') && o.geometry && o.geometry.attributes.position && !o.userData._sculpted) {
-        const bp = o.geometry.attributes.position;
-        for (let vi = 0; vi < bp.count; vi++) {
-          let x = bp.getX(vi), y = bp.getY(vi), z = bp.getZ(vi);
-          if (y < 1.52 || y > 1.66) continue;
-          const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
-          if (y > 1.594 && y < 1.650 && ax < 0.032 && z > 0.050) {
-            let wy = Math.min(1, Math.max(0, (y - 1.594) / 0.014)) * Math.min(1, Math.max(0, (1.650 - y) / 0.016));
-            wy = wy * wy * (3 - 2 * wy);
-            const wz = Math.min(1, Math.max(0, (z - 0.050) / 0.022));
-            const k = wy * wz;
-            x = sx * ax * (1 - 0.13 * k);
-            z = z - 0.005 * k;
-          }
-          if (y < 1.605 && y > 1.52 && ax > 0.020) {
-            let wy = Math.min(1, Math.max(0, (1.605 - y) / 0.045));
-            wy = wy * wy * (3 - 2 * wy);
-            const wx = Math.min(1, Math.max(0, (ax - 0.020) / 0.020));
-            x = sx * ax * (1 - 0.050 * wy * wx);
-          }
-          bp.setXYZ(vi, x, y, z);
-        }
-        bp.needsUpdate = true; o.geometry.computeVertexNormals(); o.userData._sculpted = true;
-      }
-      if (nm === 'Body' || nm === 'Superhero_Female') { u.body = o; }
-    }
-    // 服装（从身体网格分区生成的蒙皮外壳）
-    if (u.body) {
-      const cloth = buildCloth(u.body, IS_LL ? 'dress' : 'casual');
-      for (const c of cloth) { u.meshes.push(c); rig.ubcMeshes.push(c); }
-    }
+    // 先建立 CC→UBC 骨骼别名（造型里的发束/配饰挂点要用 attachOf 取 UBC 骨骼）
+    rig.bones = {};
+    for (const nm of CC_BONE_NAMES) rig.bones[nm] = ub[UBC_MAP[nm]] || null;
+    // 找到素体网格，套用 UBC 参考图造型（冷白瓷肌妆容 / 中分长卷发 / 两套暗色穿搭）
+    if (!u.body) u.body = meshes.find(o => o.name === 'Body' || o.name === 'Superhero_Female' || (o.geometry && o.geometry.name === 'Body')) || null;
+    window.__ubcNames = meshes.map(o => o.name + '/' + (o.geometry && o.geometry.name));
+    if (u.body) styleUBC(u, meshes); else window.__errs.push('UBC no body mesh');
     // 对外暴露：rig.bones 用 CC 命名别名映射到 UBC 骨骼（手/头位置等外部查询无缝衔接）
     rig.bones = {};
     for (const nm of CC_BONE_NAMES) rig.bones[nm] = ub[UBC_MAP[nm]] || null;
