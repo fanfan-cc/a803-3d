@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/trU1zRgSf4" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/cDv4oqAJP9" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -133,10 +133,22 @@ jobs:
           grep -q "updateBathCurtains" /tmp/new_index.html
           grep -q "bath_shower_guest" /tmp/new_index.html
           grep -q "showerGuest" /tmp/new_index.html
+          grep -q "separateResidents" /tmp/new_index.html
+          grep -q "syncLLRoot" /tmp/new_index.html
+          grep -q "RES_PAIR_R" /tmp/new_index.html
+          grep -q "sofa_wait" /tmp/new_index.html
+          grep -q "sofa_cc_stand" /tmp/new_index.html
+          grep -q "sofa_ll_stand" /tmp/new_index.html
+          grep -q "chat_ll_stand" /tmp/new_index.html
+          grep -q "living_mid" /tmp/new_index.html
+          grep -q "living_se" /tmp/new_index.html
+          grep -q "chat_bypass_s" /tmp/new_index.html
+          grep -q "eat_ll_stand" /tmp/new_index.html
+          grep -q "LL_TV_DZ" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: per-side wrist roll fix so both palms face inward naturally"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: pair separation so CC and LL never clip through each other"; git push; fi
