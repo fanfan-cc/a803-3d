@@ -3391,7 +3391,7 @@ function addRealToilet(cx, cy, rotY) {
   }
 }
 
-/* ================= 客厅：白色亚麻沙发 + 对面西墙电视柜 / 电视（参考图 3） ================= */
+/* ================= 客厅：棕色真皮沙发 + 对面西墙电视柜 / 电视（参考图 3） ================= */
 {
   // —— 材质
   const linenTex = TEX.linen(); linenTex.repeat.set(2.6, 2.6);
@@ -3418,7 +3418,7 @@ function addRealToilet(cx, cy, rotY) {
     const bv = Math.max(0.002, Math.min(bevel, t * 0.42, r * 0.72));
     const sh = roundedRectShape(Math.max(0.03, w - bv * 2), Math.max(0.03, h - bv * 2), Math.max(0.008, r - bv * 0.35));
     const depth = Math.max(0.004, t - bv * 2);
-    const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bv, bevelThickness: bv, bevelSegments: 5, curveSegments: 10 });
+    const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bv, bevelThickness: bv, bevelSegments: 9, curveSegments: 16 });
     geo.translate(0, 0, -depth / 2);
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, mat);
@@ -3504,209 +3504,94 @@ function addRealToilet(cx, cy, rotY) {
     B(5302, tvCy - hw + 8, 5303.2, tvCy + hw - 8, 0.004, M(0xffffff, { r: 0.3, e: 0xffffff, ei: 0.08 }), tvBottom + tvH - 0.006);
   }
 
-  // —— 4. 奶油白亚麻套罩沙发（参考实拍 1:1 还原：落地垂坠裙摆+系带蝴蝶结、低矮软扶手、整条松软长坐垫、两大方靠包、羽叶绣花抱枕+条纹小抱枕+盖毯）
+// —— 4. 棕色真皮三人大沙发（参考实拍：焦糖棕牛皮、三段饱满坐垫 + 三段高靠背/头枕卷、宽厚外翻软扶手、深色底座）
   {
-    const sy0 = 1790, sy1 = 2930, sCy = (sy0 + sy1) / 2;
-    const sofaMat = new THREE.MeshStandardMaterial({ map: linenTex, color: 0xf8f3ea, roughness: 0.985, metalness: 0 });
-    const sofaLt = new THREE.MeshStandardMaterial({ map: linenTex, color: 0xfffbf4, roughness: 0.985, metalness: 0 });
-    const sofaSh = new THREE.MeshStandardMaterial({ map: linenTex, color: 0xece5d9, roughness: 0.985, metalness: 0 });
-    const ribbonMat = new THREE.MeshStandardMaterial({ map: linenTex, color: 0xfffcf6, roughness: 0.92, metalness: 0 });
-    const pipingMat = M(0xcdc2b0, { r: 0.95 });
+    const sy0 = 1788, sy1 = 2932, sCy = (sy0 + sy1) / 2;
+    // 牛皮纹理（暖棕底 + 深浅云斑 + 细毛孔 + 自然皮纹折痕）
+    const mkLeatherTex = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#93603f'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 140; i++) {
+        const x = Math.random() * 512, y = Math.random() * 512, r = 30 + Math.random() * 90;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        const dk = Math.random() < 0.5;
+        gr.addColorStop(0, dk ? 'rgba(82,49,30,0.030)' : 'rgba(216,170,132,0.032)');
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+      for (let i = 0; i < 4200; i++) {
+        const x = Math.random() * 512, y = Math.random() * 512;
+        g.fillStyle = Math.random() < 0.5 ? 'rgba(60,35,20,0.045)' : 'rgba(228,190,155,0.035)';
+        g.fillRect(x, y, 1.2 + Math.random() * 1.4, 1.2 + Math.random() * 1.4);
+      }
+      g.lineCap = 'round';
+      for (let i = 0; i < 16; i++) {
+        const x0 = Math.random() * 512, y0 = Math.random() * 512, len = 34 + Math.random() * 80, a = (Math.random() - 0.5) * 0.9;
+        g.strokeStyle = i % 2 ? 'rgba(62,36,20,0.04)' : 'rgba(242,206,172,0.03)';
+        g.lineWidth = 1 + Math.random() * 1.6;
+        g.beginPath(); g.moveTo(x0, y0);
+        g.quadraticCurveTo(x0 + Math.cos(a) * len * 0.5 + (Math.random() - 0.5) * 26, y0 + Math.sin(a) * len * 0.5 + (Math.random() - 0.5) * 26, x0 + Math.cos(a) * len, y0 + Math.sin(a) * len);
+        g.stroke();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      return t;
+    };
+    const leatherTex = mkLeatherTex(); leatherTex.repeat.set(2.2, 2.2);
+    const sofaMat = new THREE.MeshStandardMaterial({ map: leatherTex, color: 0xfdf4ec, roughness: 0.58, metalness: 0.02 });
+    const sofaLt = new THREE.MeshStandardMaterial({ map: leatherTex, color: 0xfff2e6, roughness: 0.55, metalness: 0.02 });
+    const sofaDk = new THREE.MeshStandardMaterial({ map: leatherTex, color: 0xb99d89, roughness: 0.70, metalness: 0.01 });
+    const pipingMat = M(0x3b2417, { r: 0.62 });
+    const baseMat = M(0x1a1411, { r: 0.86 });
+    const faceMat = M(0x2b1d15, { r: 0.72 });
 
-    // 落地裙摆主体（布罩一直垂到近地面，看不到木脚）
-    B(7164, 1798, 7672, 2924, 0.325, sofaMat, 0.028);        // 内箱体 0.028 → 0.353
-    B(7164, 1788, 7672, 1803, 0.325, sofaMat, 0.028);        // 北侧裙摆
-    B(7164, 2917, 7672, 2932, 0.325, sofaMat, 0.028);        // 南侧裙摆
-    B(7662, 1800, 7678, 2920, 0.325, sofaMat, 0.028);        // 背面裙摆
-    // 正面垂坠裙摆：整幅亚麻布贴地垂落，带自然大褶和两角软弯（网格曲面，避免生硬方盒/假褶）
+    // 落地皮裙座箱 + 深色底托
+    B(7168, 1794, 7674, 2926, 0.285, sofaMat, 0.056);
+    B(7176, 1802, 7674, 2918, 0.048, baseMat, 0.018);
+    // 正面软包挡板（坐垫下方、两扶手之间，圆润鼓面 + 深色底缝）
     {
-      const clothMat = new THREE.MeshStandardMaterial({ map: linenTex, color: 0xf8f3ea, roughness: 0.985, metalness: 0, side: THREE.DoubleSide });
-      const yA = 1792, yB = 2928, rowsV = 10, colsY = 48;
-      const pos = [], uv = [], idx = [];
-      for (let i = 0; i <= rowsV; i++) {
-        const v = i / rowsV; // 0=底摆，1=上口
-        for (let j = 0; j <= colsY; j++) {
-          const t = j / colsY, yp = yA + (yB - yA) * t;
-          const edge = Math.min(yp - yA, yB - yp) / 72;
-          const wrap = edge < 1 ? Math.pow(1 - edge, 2.0) * 26 : 0;               // 两端向后绕过转角
-          const vv = Math.pow(v, 1.3);
-          const bulgeM = 0.006 + 0.026 * vv;                                        // 下摆略外扩
-          const wav = ( 0.013 * Math.sin(yp * 0.011 + v * 1.8)
-                      + 0.007 * Math.sin(yp * 0.027 - v * 2.4 + 0.8)
-                      + 0.015 * Math.exp(-Math.pow((yp - 1822) / 92, 2)) * Math.pow(v, 1.25)
-                      + 0.018 * Math.exp(-Math.pow((yp - 2902) / 92, 2)) * Math.pow(v, 1.2)
-                      + 0.008 * Math.sin(yp * 0.055 + 1.1) * Math.exp(-Math.pow((yp - 2520) / 170, 2)) * v ) * (0.35 + 0.65 * v);
-          const xp = 7150 + wrap - (bulgeM + wav) / S;                              // 向客厅（西）鼓出
-          const yw = 0.0225 + 0.354 * v + 0.004 * Math.sin(yp * 0.032 + v * 2.2) * 4 * v * (1 - v);
-          pos.push(X(xp), yw, Z(yp));
-          uv.push(t * (yB - yA) * S, v * 0.356);
-        }
-      }
-      for (let i = 0; i < rowsV; i++) for (let j = 0; j < colsY; j++) {
-        const a = i * (colsY + 1) + j, b = a + 1, c = a + colsY + 1, d = c + 1;
-        idx.push(a, b, c, b, d, c);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geo.setIndex(idx); geo.computeVertexNormals();
-      const cloth = new THREE.Mesh(geo, clothMat);
-      cloth.castShadow = true; cloth.receiveShadow = true; scene.add(cloth);
+      const fr = softSlab((2792 - 1928) * S, 0.255, 0.145, 0.045, sofaMat, 0.034);
+      fr.rotation.y = Math.PI / 2; fr.position.set(X(7262), 0.200, Z(sCy)); scene.add(fr);
     }
-    // 靠背框架 + 顶部低圆滚（完全藏在靠包后，不露突兀边角）
-    B(7590, 1872, 7672, 2848, 0.61, sofaMat, 0.06);          // 0.06 → 0.67
+
+    // 靠背箱体 + 顶部软包圆滚
+    B(7588, 1858, 7672, 2862, 0.70, sofaMat, 0.085);
     {
-      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.050, (2846 - 1874) * S, 20), sofaMat);
-      br.rotation.x = Math.PI / 2; br.position.set(X(7624), 0.668, Z(sCy)); br.castShadow = true; br.receiveShadow = true; scene.add(br);
+      const topRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.060, (2862 - 1858) * S, 20), sofaMat);
+      topRoll.rotation.x = Math.PI / 2; topRoll.position.set(X(7628), 0.805, Z(sCy)); topRoll.castShadow = true; topRoll.receiveShadow = true; scene.add(topRoll);
     }
-    // 两侧低矮软扶手（布套圆钝饱满）
-    for (const [ay0, ay1, acy] of [[sy0, 1898, 1845], [2822, sy1, 2875]]) {
-      B(7162, ay0, 7672, ay1, 0.33, sofaMat, 0.028);         // 扶手裙身
-      const arm = softSlab((7672 - 7162) * S, 0.245, (ay1 - ay0) * S, 0.062, sofaMat, 0.042);
-      arm.position.set(X((7162 + 7672) / 2), 0.478, Z(acy)); scene.add(arm);
-      // 扶手前侧布料软鼓
-      const gf = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), sofaMat);
-      gf.scale.set(0.032, 0.115, 0.060); gf.position.set(X(7160), 0.455, Z(acy)); gf.castShadow = true; scene.add(gf);
+
+    // 两侧宽厚外翻软扶手（顶部软枕卷自前向后微抬 + 前脸饱满软滚）
+    for (const [az0, az1, acz] of [[sy0, 1920, 1854], [2800, sy1, 2866]]) {
+      B(7170, az0, 7672, az1, 0.34, sofaMat, 0.060);
+      const armTop = softSlab((7662 - 7172) * S, 0.225, (az1 - az0) * S, 0.072, sofaLt, 0.082);
+      const ag = new THREE.Group(); ag.position.set(X(7412), 0.565, Z(acz)); ag.rotation.z = 0.055; ag.add(armTop); scene.add(ag);
     }
-    // 一整条松软长坐垫（前缘圆鼓 + 滚边）
+
+    // 三段独立饱满坐垫（坐高保持 0.504m）+ 前缘细滚边 + 坐垫下深色阴影缝
     {
-      const sc = softSlab((2870 - 1850) * S, 0.148, (7520 - 7185) * S, 0.075, sofaLt, 0.045);
-      sc.rotation.y = Math.PI / 2; // 宽沿 Z（沙发长边），厚沿 X（进深），高沿 Y
-      sc.position.set(X((7185 + 7520) / 2), 0.430, Z(sCy)); scene.add(sc);
-      const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, (2840 - 1880) * S, 20), sofaLt);
-      nose.rotation.x = Math.PI / 2; nose.position.set(X(7200), 0.428, Z(sCy)); nose.castShadow = true; nose.receiveShadow = true; scene.add(nose);
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, (2842 - 1878) * S, 8), pipingMat);
-      pipe.rotation.x = Math.PI / 2; pipe.position.set(X(7182), 0.500, Z(sCy)); scene.add(pipe);
-      // 坐垫前缘两侧极轻的布面起伏（贴近主体色，避免贴片感）
-      for (const [py, wy, wsc] of [[1926, 0.454, 0.9], [2798, 0.451, 0.85]]) {
-        const q = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), sofaLt);
-        q.scale.set(0.012 * wsc, 0.025 * wsc, 0.055 * wsc); q.position.set(X(7168), wy, Z(py)); q.castShadow = true; scene.add(q);
+      const sz0 = 1922, sz1 = 2798, gapM = 0.014;
+      const cw = ((sz1 - sz0) * S - gapM * 2) / 3;
+      for (let i = 0; i < 3; i++) {
+        const zc = (sz0 + sz1) / 2 + (i - 1) * (cw + gapM) / S;
+        const sc = softSlab(cw, 0.155, 0.705, 0.100, sofaLt, 0.062);
+        sc.rotation.y = Math.PI / 2; sc.position.set(X(7362), 0.4265, Z(zc)); scene.add(sc);
       }
     }
-    // 两大块方枕式松靠背垫（略后倾倚在靠背上，外圈饱满）
-    const addBackCushion = (cy, wdt, hgt, tilt) => {
+
+    // 三组高靠背包（下段腰靠垫 + 上段蓬松头枕卷，中间自然压缝；整体后仰）
+    const addBackCushion = (cy, wdt) => {
       const gg = new THREE.Group();
-      gg.position.set(X(7492), 0.720, Z(cy)); gg.rotation.z = tilt;
-      const m = softSlab(wdt, hgt, 0.225, 0.095, sofaLt, 0.062);
-      m.rotation.y = Math.PI / 2; gg.add(m); scene.add(gg);
+      gg.position.set(X(7508), 0.72, Z(cy)); gg.rotation.z = -0.128;
+      const lower = softSlab(wdt, 0.47, 0.235, 0.090, sofaLt, 0.068);
+      lower.rotation.y = Math.PI / 2; lower.position.set(0, -0.025, 0); gg.add(lower);
+      const head = softSlab(wdt, 0.250, 0.230, 0.092, sofaLt, 0.072);
+      head.rotation.y = Math.PI / 2; head.position.set(-0.010, 0.208, 0); gg.add(head);
+      scene.add(gg);
     };
-    addBackCushion(2105, 0.980, 0.500, -0.155);
-    addBackCushion(2615, 0.980, 0.497, -0.120);
-
-    // 灰褐底米白细线羽叶绣花抱枕（画面左中，饱满松软）
-    {
-      const lt = TEX.leafPillow(); lt.repeat.set(1 / 0.50, 1 / 0.50); lt.offset.set(0.5, 0.5);
-      const lm = new THREE.MeshStandardMaterial({ map: lt, color: 0xffffff, roughness: 0.97 });
-      const g0 = new THREE.Group(); g0.position.set(X(7402), 0.722, Z(2205)); g0.rotation.z = -0.225;
-      const g1 = new THREE.Group(); g1.rotation.x = 0.10; g0.add(g1);
-      const p = softSlab(0.50, 0.44, 0.19, 0.085, lm, 0.055); p.rotation.y = Math.PI / 2; g1.add(p);
-      scene.add(g0);
-    }
-    // 米白细条纹小靠枕（叠在羽叶抱枕右后，斜靠、略低）
-    {
-      const st = TEX.stripePillow(); st.repeat.set(1 / 0.42, 1 / 0.42); st.offset.set(0.5, 0.5);
-      const sm = new THREE.MeshStandardMaterial({ map: st, color: 0xffffff, roughness: 0.97 });
-      const g0 = new THREE.Group(); g0.position.set(X(7442), 0.720, Z(2376)); g0.rotation.z = -0.38;
-      const g1 = new THREE.Group(); g1.rotation.x = -0.34; g0.add(g1);
-      const p = softSlab(0.42, 0.42, 0.17, 0.085, sm, 0.048); p.rotation.y = Math.PI / 2; g1.add(p);
-      scene.add(g0);
-    }
-    // 米白灰蓝细条针织搭毯：从右靠包前铺过坐垫，再从坐垫前缘垂落到毯面
-    {
-      const tt = TEX.throwStripe(); tt.repeat.set(2.2, 1.4);
-      const tm = new THREE.MeshStandardMaterial({ map: tt, color: 0xffffff, roughness: 0.96, side: THREE.DoubleSide });
-      const prof = [
-        [7525, 0.512], [7460, 0.523], [7380, 0.526], [7300, 0.522], [7235, 0.517],
-        [7192, 0.512], [7170, 0.504], [7157, 0.482], [7148, 0.438],
-        [7141, 0.362], [7135, 0.268], [7130, 0.168], [7125, 0.078], [7122, 0.040]
-      ];
-      const interpProf = (t) => {
-        const f = Math.min(0.9999, Math.max(0, t)) * (prof.length - 1);
-        const i = Math.floor(f), fr = f - i, a = prof[i], b = prof[i + 1];
-        return [a[0] + (b[0] - a[0]) * fr, a[1] + (b[1] - a[1]) * fr];
-      };
-      const rows = 34, cols = 26, W = 0.70, cy = 2672;
-      const pos = [], uv = [], idx = [];
-      for (let i = 0; i <= rows; i++) {
-        const t = i / rows;
-        const [px, py] = interpProf(t);
-        const fall = Math.max(0, (t - 0.40) / 0.60);   // 40% 铺在坐垫上，60% 翻过前缘垂落
-        for (let j = 0; j <= cols; j++) {
-          const u = j / cols - 0.5;
-          const fold = Math.sin(u * Math.PI * 2 * 3.0 + t * 5.0 + 0.4) * 0.038 * Math.pow(fall, 1.2)
-                     + Math.sin(u * Math.PI * 2 * 4.7 - t * 3.2 + 1.0) * 0.015 * Math.pow(fall, 0.85)
-                     + Math.sin(u * Math.PI * 2 * 1.7 + t * 2.6) * 0.012 * (1 - fall);
-          const hemWave = fall > 0.85 ? 0.006 * Math.sin(u * 31 + 1.0) * (fall - 0.85) / 0.15 : 0;
-          const z = u * W * (1.0 - 0.10 * Math.sin(Math.PI * t)) + fold * (1 + 0.15 * Math.sin(t * 5.0 + u * 9));
-          const x = px + Math.sin(u * Math.PI * 2 * 2.2 + t * 5.2) * 0.026 * Math.pow(fall, 1.4) - 0.010 * Math.pow(fall, 2)
-                  + Math.sin(u * Math.PI * 2 * 4.0 + t * 2.5) * 0.010 * (1 - fall) * t;
-          const y = py + Math.abs(Math.sin(u * Math.PI * 2 * 2.2 + 0.6)) * 0.008 * (1 - fall) * Math.sin(Math.PI * t)
-                  + 0.005 * Math.sin(u * 26 + t * 9) * fall + hemWave;
-          pos.push(X(x), y, Z(cy) + z);
-          uv.push(j / cols, t);
-        }
-      }
-      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-        const a = i * (cols + 1) + j, b = a + 1, c = a + cols + 1, d = c + 1;
-        idx.push(a, c, b, b, c, d);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geo.setIndex(idx); geo.computeVertexNormals();
-      const drape = new THREE.Mesh(geo, tm);
-      drape.castShadow = true; drape.receiveShadow = true; scene.add(drape);
-      // 搭毯在靠包前堆起的一小道松软布褶
-      for (const [tx, ty, tz, sx, sy, sz, ry] of [[7458, 0.524, 2578, 0.085, 0.020, 0.070, 0.28], [7428, 0.522, 2548, 0.070, 0.016, 0.052, -0.20]]) {
-        const q = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), tm);
-        q.scale.set(sx, sy, sz); q.position.set(X(tx), ty, Z(tz)); q.rotation.y = ry; q.castShadow = true; scene.add(q);
-      }
-    }
-    // 左座面上随意揉着的一小条亚麻布（对应实拍左座面的布结/揉褶）
-    {
-      const cg = new THREE.Group(); cg.position.set(X(7370), 0.513, Z(2068)); cg.rotation.y = 0.24;
-      const c1 = softSlab(0.40, 0.024, 0.15, 0.075, sofaLt, 0.007); cg.add(c1);
-      const r1 = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), sofaSh);
-      r1.scale.set(0.130, 0.017, 0.026); r1.position.set(0.02, 0.016, 0.028); r1.rotation.y = 0.14; r1.castShadow = true; cg.add(r1);
-      const r2 = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), sofaLt);
-      r2.scale.set(0.080, 0.015, 0.022); r2.position.set(-0.040, 0.014, -0.032); r2.rotation.y = -0.20; r2.castShadow = true; cg.add(r2);
-      scene.add(cg);
-    }
-    // 扶手系带蝴蝶结（观众左侧=北扶手上下两组，右侧=南扶手一组；扁带环+长垂带）
-    const addBow = (px, py, ph, sc, tailLen) => {
-      const g = new THREE.Group(); g.position.set(X(px), ph, Z(py));
-      const tl = tailLen * sc;
-      // 垂带（两条，前片裙摆上自然垂下）
-      for (const [sgn, extra, tilt] of [[-1, 1.0, -0.065], [1, 0.80, 0.075]]) {
-        const tlen = tl * extra;
-        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.0065 * sc, tlen, 0.042 * sc), ribbonMat);
-        tail.position.set(-0.034 * sc, -tlen / 2 - 0.010 * sc, sgn * 0.022 * sc);
-        tail.rotation.x = tilt; tail.rotation.z = sgn * 0.022; tail.castShadow = true; g.add(tail);
-        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.0075 * sc, 0.022 * sc, 0.042 * sc), ribbonMat);
-        tip.position.set(-0.034 * sc, -tlen - 0.012 * sc, sgn * 0.022 * sc + Math.sin(tilt) * 0.010); tip.rotation.x = tilt + sgn * 0.20; tip.castShadow = true; g.add(tip);
-      }
-      // 左右两个扁布蝴蝶结耳（薄扁布环，略向外上翘）
-      for (const sgn of [-1, 1]) {
-        const eg = new THREE.Group();
-        eg.position.set(-0.024 * sc, 0.016 * sc, sgn * 0.052 * sc);
-        eg.rotation.x = -sgn * 0.42;
-        const ear = softSlab(0.090 * sc, 0.038 * sc, 0.016 * sc, 0.017 * sc, ribbonMat, 0.005 * sc);
-        ear.rotation.y = Math.PI / 2; eg.add(ear); g.add(eg);
-        // 耳根折痕阴影
-        const crease = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), sofaSh);
-        crease.scale.set(0.007 * sc, 0.022 * sc, 0.020 * sc); crease.position.set(-0.025 * sc, 0.012 * sc, sgn * 0.028 * sc); g.add(crease);
-      }
-      // 中央结扣
-      const knot = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), ribbonMat);
-      knot.scale.set(0.018 * sc, 0.026 * sc, 0.024 * sc); knot.position.set(-0.019 * sc, 0.012 * sc, 0); knot.castShadow = true; g.add(knot);
-      scene.add(g);
-    };
-    addBow(7156, 1841, 0.438, 1.0, 0.38);
-    addBow(7156, 1849, 0.336, 0.72, 0.36);
-    addBow(7156, 2870, 0.552, 0.70, 0.34);
-  }
-
-  // —— 5. 中古风实木洞石茶几（参考实拍：暖胡桃木厚边框 + 3×3 洞石格纹台面 + 两端整板木腿）
+    for (const cy of [2065, 2360, 2655]) addBackCushion(cy, 0.560);
+  }  // —— 5. 中古风实木洞石茶几（参考实拍：暖胡桃木厚边框 + 3×3 洞石格纹台面 + 两端整板木腿）
   {
     const ctX = 6585, ctY = 2360;
     const half = 0.505 / S;         // 外框半边长约 0.505m（约 1.01m 见方）
