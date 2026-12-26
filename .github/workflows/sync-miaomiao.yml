@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/cDv4oqAJP9" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/yI4XeQfuAp" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -145,10 +145,14 @@ jobs:
           grep -q "chat_bypass_s" /tmp/new_index.html
           grep -q "eat_ll_stand" /tmp/new_index.html
           grep -q "LL_TV_DZ" /tmp/new_index.html
+          grep -q "const ARM_HANG" /tmp/new_index.html
+          grep -q "armLx: ARM_HANG.armLx" /tmp/new_index.html
+          grep -q "armRx: ARM_HANG.armRx" /tmp/new_index.html
+          grep -q "const g = hand" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: pair separation so CC and LL never clip through each other"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: natural hanging arms for daily UBC poses"; git push; fi
