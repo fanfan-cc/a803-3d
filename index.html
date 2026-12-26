@@ -5170,8 +5170,6 @@ CYL(7510, 5665, 12, 0.03, M(PAL.brass, { r: 0.4, m: 0.7 }), 0.92, 12);
   B(islX0, islY0, islX1, sY0, 0.05, slabMat, 0.85);
   B(islX0, sY1, islX1, islY1, 0.05, slabMat, 0.85);
   B(islX0, sY0, sX0, sY1, 0.05, slabMat, 0.85);
-  // 岛台北沿放餐盘的落点（北侧台沿 y 4180–4285 约 0.208m 深，正对水槽北侧实心台面）
-  KIT_FX.islandEatSlot = new THREE.Vector3(X(6012), 0.90, Z(4232));
   B(sX1, sY0, islX1, sY1, 0.05, slabMat, 0.85);
   // 台下小单槽（暖灰不锈钢盆体 + 下水口）
   const basinMat = M(0xb4ada0, { r: 0.38, m: 0.5 });
@@ -5227,6 +5225,8 @@ CYL(7510, 5665, 12, 0.03, M(PAL.brass, { r: 0.4, m: 0.7 }), 0.92, 12);
   const tableDk = grainMat(TEX_DIN, { color: 0xe0cab6, r: 0.56, bump: 0.004, rot: Math.PI / 2 });     // 牙板：竖纹、略深一阶
   // 桌面（厚 4.5cm，顶面 0.75m）
   B(tX0, tY0, tX1, tY1, 0.045, tableWood, 0.705);
+  // 餐桌北侧（第一张餐椅正前方）放饭菜盘的落点：桌面高 0.75m，位于桌面北沿内约 0.11m
+  KIT_FX.diningEatSlot = new THREE.Vector3(X(6390.5), 0.75, Z(4235));
   // 桌面下牙板
   const apB = 0.625, apH = 0.080;
   B(tX0 + 58, tY0 + 44, tX1 - 58, tY0 + 56, apH, tableDk, apB);
@@ -6513,9 +6513,9 @@ const RESIDENT_SPOTS = {
     label: '燃气灶', stand: { x: 6230, y: 6251, yaw: Math.PI / 2 },         // 装盘
     pose: { x: 6230, y: 6251, yaw: Math.PI / 2, rootY: 0 },
   },
-  meal_island_eat: {
-    label: '岛台', stand: { x: 6012, y: 4105, yaw: 0 },                        // 岛台北侧，朝南
-    pose: { x: 6012, y: 4105, yaw: 0, rootY: 0 },
+  meal_table_eat: {
+    label: '餐桌', stand: { x: 6390.5, y: 3900, yaw: 0 },                     // 同 eat：北侧西边餐椅后面，朝南
+    pose: { x: 6390.5, y: 4114, yaw: 0, rootY: RESIDENT_CHAIR_ROOT },
   },
   meal_dish: {
     label: '洗碗机', stand: { x: 5530, y: 4466, yaw: -Math.PI / 2 },        // 洗碗机（朝西）
@@ -6530,7 +6530,7 @@ const RESIDENT_SPOTS = {
 const RESIDENT_STAND_NODE = {
   cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_stand',
   meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
-  meal_island_eat: 'island_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
+  meal_table_eat: 'dining_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
 };
 
 /* ---- 四个动作 ---- */
@@ -6539,13 +6539,13 @@ const RESIDENT_ACTIONS = {
   eat:      { name: '吃饭',     dur: 4.4, need: 'hunger', thought: '饭好了，去餐桌吃饭',       doing: '吃饭中' },
   sleep:    { name: '睡觉',     dur: 8.0, need: 'energy', thought: '困了，去床上睡觉',         doing: '睡觉中' },
   watch_tv: { name: '看电视',   dur: 7.5, need: 'fun',    thought: '有点无聊，去沙发看电视',   doing: '看电视中' },
-  /* —— 做饭—吃饭—收拾 动作链（随机食材 × 烤箱/燃气灶二选一，最后在岛台吃饭、拿去洗碗机） —— */
+  /* —— 做饭—吃饭—收拾 动作链（随机食材 × 烤箱/燃气灶二选一，最后端到餐桌拉椅坐下吃饭、再去洗碗机） —— */
   meal:            { name: '做饭吃饭', dur: 0,   need: null,    thought: '有点饿了，去冰箱看看有什么吃的', doing: '去做饭中' },
   meal_fridge:     { name: '开冰箱',   dur: 4.7, need: null,    thought: '打开冰箱，挑一样食材',           doing: '开冰箱拿食材' },
   meal_oven:       { name: '烤箱加热', dur: 7.5, need: null,    thought: '把食材放进烤箱热一下',           doing: '用烤箱加热中' },
   meal_stove:      { name: '燃气灶烧菜', dur: 5.2, need: null, thought: '起锅烧油，下锅炒一炒',           doing: '用燃气灶烧菜中' },
   meal_take:       { name: '装盘',     dur: 2.6, need: null,    thought: '菜好了，装盘端走',               doing: '装盘中' },
-  meal_island_eat: { name: '岛台吃饭', dur: 6.2, need: null,    thought: '端到岛台，开吃',                 doing: '在岛台吃饭中' },
+  meal_table_eat:  { name: '餐桌吃饭', dur: 6.2, need: null,    thought: '端到餐桌，拉椅坐下开吃',         doing: '在餐桌吃饭中' },
   meal_dish:       { name: '洗碗收拾', dur: 6.6, need: 'hunger', thought: '吃完了，把碗筷拿去洗碗机洗掉',   doing: '洗碗收拾中' },
   /* —— 双人互动（偶尔随机触发）：一起聊天 / 一起看电视 / 一起吃饭，过程中随机做开心手势 —— */
   chat:            { name: '一起聊天', dur: 9.0, need: null,    thought: '去找LL聊会儿天',                 doing: '和LL聊天中' },
@@ -7975,6 +7975,34 @@ function poseEatChairHold(t, dur, push) {
   };
 }
 
+function poseMealChairHold(t, dur, push) {
+  // 端饭碗拉/推餐椅：左手扶住椅背拉出或推回，右手端着饭菜盘保持平稳
+  dur = dur || 0.92;
+  const u = Math.max(0, Math.min(1, t / dur));
+  const reach = mealKf(u, [[0, 0], [0.20, 1], [0.80, 1], [1, 0]]);
+  const effort = mealKf(u, [[0, 0], [0.20, 0], [0.33, 1], [0.72, 1], [0.86, 0], [1, 0]]);
+  const lean = push ? -0.26 * effort : 0.12 * effort;   // 负=前倾，正=后仰
+  const br = Math.sin(u * Math.PI * 2) * 0.02;
+  const pArm = push ? effort : 0;
+  const carry = Math.sin(u * Math.PI * 3.2) * 0.018;
+  return { relFrame: true,
+    spineX: -0.05 * reach + lean + br,
+    spineY: 0.02 * reach, spineZ: 0.02 * effort * (push ? 1 : -1),
+    headX: 0.06 * reach - 0.03 * effort, headY: 0.02 * Math.sin(u * 3.1),
+    hipL: -0.04 * reach - (push ? 0.10 : 0.14) * effort,
+    hipR: -0.04 * reach - (push ? 0.10 : 0.14) * effort,
+    hipLz: 0.03, hipRz: -0.03,
+    kneeL: 0.06 + (push ? 0.16 : 0.24) * effort,
+    kneeR: 0.05 + (push ? 0.14 : 0.22) * effort,
+    footL: 0.06 * effort, footR: 0.04 * effort,
+    armLx: (-0.74 + 0.42 * pArm) * reach, armLz: -(0.30 + 0.17 * reach),
+    elbowL: -0.98 * reach, twistL: 1.30 * reach,
+    armRx: -0.56 + carry, armRz: 0.16, elbowR: -1.22 + carry * 0.6,
+    bob: push ? 0.005 * effort : -0.004 * effort,
+    eye: 1,
+  };
+}
+
 const EAT_SIT_POSE = Object.assign({}, RESIDENT_ZERO, {
   relFrame: true,
   spineX: 0.03, headX: 0.04,
@@ -8133,43 +8161,6 @@ function poseMealTake(t) {
   };
 }
 
-function poseMealIsland(t) {
-  const place = mealKf(t, [[0, 1], [0.62, 0]]);            // 1=放下盘子 → 0=开吃
-  const cyc = Math.max(0, t - 0.62);
-  const env = Math.min(1, Math.max(0, (t - 0.62) / 0.35)) * Math.min(1, Math.max(0, (5.05 - t) / 0.25));
-  const base = Math.sin(cyc * 5.3) * 0.5 + 0.5;
-  const k = Math.pow(base, 1.15) * env;                    // 0=低头夹菜 1=送到嘴边
-  const br = Math.sin(t * 1.8);
-  let spX, armR, elbR, armL, elbL, hdX;
-  if (place > 0) {
-    // 双手把盘子放到岛台面上
-    spX = -0.10 - 0.14 * place;
-    armR = 0.82 + 0.34 * place; elbR = 0.30 - 0.42 * place;
-    armL = 0.80 + 0.32 * place; elbL = 0.28 - 0.38 * place;
-    hdX = 0.18 + 0.12 * place;
-  } else if (t < 5.30) {
-    // 开吃：右手筷子在盘子和嘴之间来回；左手扶着台面/碗边
-    spX = -0.14 + 0.08 * k;
-    armR = 0.84 - 0.04 * k; elbR = 0.38 + 0.98 * k;
-    armL = 0.92 + 0.02 * br; elbL = 0.42 + 0.03 * br;
-    hdX = 0.30 - 0.12 * k;
-  } else {
-    // 端碗收尾
-    const u = mealKf(t, [[5.30, 0], [5.80, 1]]);
-    spX = -0.22 + 0.17 * u;
-    armR = 0.92 - 0.08 * u; elbR = 0.15 + 0.85 * u;
-    armL = 0.90 - 0.08 * u; elbL = 0.18 + 0.78 * u;
-    hdX = 0.26 - 0.14 * u;
-  }
-  return {
-    spineX: spX + 0.008 * br, spineY: 0.30 + 0.03 * Math.sin(t * 0.7), spineZ: 0.012 * br,
-    headX: hdX, headY: 0.05 * Math.sin(t * 0.8), headZ: 0.02 * Math.sin(t * 0.55),
-    hipL: -0.02, hipR: 0.02, hipLz: 0.03, hipRz: -0.03, kneeL: 0.04, kneeR: 0.04,
-    armLx: armL, armLz: 0.48, elbowL: elbL,
-    armRx: armR, armRz: -0.55, elbowR: elbR,
-    bob: 0.004 * br, eye: 1,
-  };
-}
 
 function poseMealDish(t) {
   // 右手：端碗筷 → 俯身送进洗碗机碗篮 → 直起 → 按启动键 → 收手
@@ -8201,7 +8192,7 @@ function poseForAction(id, t) {
   if (id === 'meal_oven') return poseMealOven(t);
   if (id === 'meal_stove') return { mocap: 'cook', t: t * 1.08, base: RESIDENT_ZERO, bob: 0 };
   if (id === 'meal_take') return poseMealTake(t);
-  if (id === 'meal_island_eat') return poseMealIsland(t);
+  if (id === 'meal_table_eat') return { mocap: 'eat', t: t, base: MOCAP_EAT_BASE, bob: 0 };  // 坐姿吃饭直接复用已验证的真人动捕 eat 片段
   if (id === 'meal_dish') return poseMealDish(t);
   if (id === 'cook') return { mocap: 'cook', t: t, base: RESIDENT_ZERO, bob: 0 };
   if (id === 'eat') return { mocap: 'eat', t: t, base: MOCAP_EAT_BASE, bob: 0 };
@@ -8366,7 +8357,7 @@ sim.x = RESIDENT_NODE_W.kitchen_o.x; sim.z = RESIDENT_NODE_W.kitchen_o.z; sim.ya
    10b. 做饭—吃饭—收拾 动作链（meal）
    冰箱（左上门可开合，随机披萨 / 米饭 / 饭菜 / 炸鸡之一）
    → 烤箱加热 或 燃气灶 + 锅具烧菜（随机二选一）
-   → 端到岛台北沿吃饭（筷子逐口吃完）
+   → 端到餐桌：先拉开餐椅、坐下吃饭（筷子逐口吃完），吃完起身把餐椅推回桌边
    → 碗筷拿去洗碗机（门翻开、放进碗篮、按启动灯亮）收拾
    三条既有约束继续成立：不控灯 / 动作与灯开关无关 / 场景无时间概念
    ============================================================ */
@@ -8524,10 +8515,10 @@ function resetMeal() {
 function mealStepThought(prev, next) {
   const nm = mealProps.foods[meal.foodIdx].name;
   if (prev === 'meal_fridge') return next === 'meal_oven' ? '拿了' + nm + '，放进烤箱热一下' : '拿了' + nm + '，去灶台用锅炒一炒';
-  if (prev === 'meal_oven') return '热好了，把' + nm + '端到岛台吃';
+  if (prev === 'meal_oven') return '热好了，把' + nm + '端到餐桌吃';
   if (prev === 'meal_stove') return nm + '炒好了，装盘端走';
-  if (prev === 'meal_take') return '装好盘了，端到岛台开吃';
-  if (prev === 'meal_island_eat') return '吃光了，把碗筷送去洗碗机';
+  if (prev === 'meal_take') return '装好盘了，端到餐桌开吃';
+  if (prev === 'meal_table_eat') return '吃光了，把碗筷送去洗碗机';
   return (RESIDENT_ACTIONS[next] && RESIDENT_ACTIONS[next].thought) || '';
 }
 
@@ -8613,15 +8604,19 @@ function updateMealFx(now) {
       if (st === 'walk' || stDown || (inAct && tt < 0.72)) { F.group.position.copy(FX.panSlot); F.group.visible = true; }
       else if (inAct && tt < 1.15) { const k = mealKf(tt, [[0.72, 0], [1.15, 1]]); F.group.position.lerpVectors(FX.panSlot, handPos, k); F.group.visible = true; }
       else putHand();
-    } else if (act === 'meal_island_eat') {
-      if (st === 'walk') putHand();
-      else if (stDown) putHand();
-      else if (inAct) {
-        if (tt < 0.60) { const k = mealKf(tt, [[0, 0], [0.60, 1]]); F.group.position.lerpVectors(handPos, FX.islandEatSlot, k); F.group.visible = true; }
-        else if (tt < 5.05) { F.group.position.copy(FX.islandEatSlot); F.group.visible = true; }
-        else if (tt < 5.55) { const k = mealKf(tt, [[5.05, 0], [5.55, 1]]); F.group.position.lerpVectors(FX.islandEatSlot, handPos, k); F.group.visible = true; }
+    } else if (act === 'meal_table_eat') {
+      if (stDown) {
+        // 拉椅、绕到椅前、坐下都端着盘子；最后连人带椅滑回桌边的 0.3s 里把盘子平稳放到餐桌落点
+        const stt = sim.settle, rem = (stt && stt.multi) ? (stt.dur - sim.t) : 9;
+        if (rem < 0.30) { const k = 1 - mealKf(rem, [[0, 0], [0.30, 1]]); F.group.position.lerpVectors(handPos, FX.diningEatSlot, k); F.group.visible = true; }
         else putHand();
-      } else putHand();
+      } else if (stUp) {
+        // 吃完：滑出餐椅起身的头 0.34s 里把盘子从桌面端回手里
+        const stt = sim.settle;
+        if (stt && stt.multi && sim.t < 0.34) { const k = mealKf(sim.t, [[0, 0], [0.34, 1]]); F.group.position.lerpVectors(FX.diningEatSlot, handPos, k); F.group.visible = true; }
+        else putHand();
+      } else if (inAct) { F.group.position.copy(FX.diningEatSlot); F.group.visible = true; }
+      else putHand();
     } else if (act === 'meal_dish') {
       if (st === 'walk' || stDown) putHand();
       else if (inAct) {
@@ -8637,7 +8632,7 @@ function updateMealFx(now) {
   // ---- 吃饭进度：可吃的部分按顺序消失（吃完保持光盘状态直到收拾完重置） ----
   for (const fd of foods) {
     if (fd !== F) { for (const pt of fd.parts) pt.visible = true; continue; }
-    if (act === 'meal_island_eat' && inAct) {
+    if (act === 'meal_table_eat' && inAct) {
       const pr = mealKf(tt, [[0.9, 0], [4.9, 1]]);
       const n = F.parts.length;
       for (let i = 0; i < n; i++) F.parts[i].visible = pr < (i + 0.45) / n;
@@ -8651,7 +8646,7 @@ function updateMealFx(now) {
   const ch = MP.chop;
   let chVis = false;
   if (M.active) {
-    if (act === 'meal_island_eat' && ((inAct && tt >= 0.75) || stUp)) chVis = true;
+    if (act === 'meal_table_eat' && ((inAct && tt >= 0.45) || stUp)) chVis = true;
     else if (act === 'meal_dish') chVis = true;
   }
   if (chVis) {
@@ -8669,7 +8664,7 @@ function updateMealFx(now) {
         ch.visible = true; ch.position.copy(FX.dishSlotChop); ch.rotation.set(1.45, sim.yaw, 0);
       } else ch.visible = false;
     } else {
-      if (inAct && tt < 5.05) {
+      if (inAct) {
         ch.visible = true; ch.rotation.set(-1.12, sim.yaw, 0.05);
         ch.position.set(_mHandR.x - fwX * 0.055, _mHandR.y + 0.045, _mHandR.z - fwZ * 0.055);
       } else {
@@ -8698,7 +8693,7 @@ function startMealChain() {
   const steps = ['meal_fridge'];
   if (meal.branch === 'oven') steps.push('meal_oven');
   else steps.push('meal_stove', 'meal_take');
-  steps.push('meal_island_eat', 'meal_dish');
+  steps.push('meal_table_eat', 'meal_dish');
   sim.chain = steps;
   const first = sim.chain.shift();
   sim.thought = RESIDENT_ACTIONS[first].thought;
@@ -8852,16 +8847,18 @@ function beginSettleDown(id) {
   const sp = RESIDENT_SPOTS[id], p = sp.poseW;
   sim.action = id;
   sim.state = 'settle'; sim.t = 0;
-  if (id === 'eat') {
-    // 吃饭：① 在椅后拉出餐椅并后撤一步 → ② 绕到椅前 → ③ 坐下 → ④ 连人带椅滑回桌边
+  if (id === 'eat' || id === 'meal_table_eat') {
+    // 吃饭（独立吃饭 / 做饭链端到餐桌）：① 椅后拉开餐椅并后撤一步 → ② 绕到椅前 → ③ 坐下 → ④ 连人带椅滑回桌边
+    // 做饭链里端盘子那一步：左手扶椅背、右手端盘，坐下后开吃，吃完起身推回餐椅
     const C = eatChoreo();
+    const isMeal = id === 'meal_table_eat';
     const pullDur = 0.92, walkDur = polyPathDur(C.pathBack, 1.02), sitDur = 0.58, scootDur = 0.30;
     sim.settle = {
       multi: true, dir: 'down', action: id, next: null,
       dur: pullDur + walkDur + sitDur + scootDur,
       stages: [
         { dur: pullDur, blendIn: 0.16, from: C.stand, to: C.back, chair: [0, DINING_CHAIR_PULL],
-          poseFn: (lt) => poseEatChairHold(lt, pullDur, false) },
+          poseFn: (lt) => isMeal ? poseMealChairHold(lt, pullDur, false) : poseEatChairHold(lt, pullDur, false) },
         { dur: walkDur, blendIn: 0.15, path: C.pathBack, toYaw: C.sitOut.yaw, chair: [DINING_CHAIR_PULL, DINING_CHAIR_PULL],
           poseFn: (lt) => poseWalkM(lt) },
         { dur: sitDur, blendIn: 0.12, from: C.front, to: C.sitOut, chair: [DINING_CHAIR_PULL, DINING_CHAIR_PULL],
@@ -8898,9 +8895,10 @@ function beginSettleUp(next) {
   const id = sim.action, sp = RESIDENT_SPOTS[id], a = sp.standW;
   const endT = sim.t;
   sim.state = 'settle'; sim.t = 0;
-  if (id === 'eat') {
+  if (id === 'eat' || id === 'meal_table_eat') {
     // 吃完：① 连人带椅滑出 → ② 起身站到椅前 → ③ 绕回椅后 → ④ 把椅子推回桌边（顺势站回原位）
     const C = eatChoreo();
+    const isMeal = id === 'meal_table_eat';
     const scootDur = 0.30, standDur = 0.58, walkDur = polyPathDur(C.pathFront, 1.02), pushDur = 0.92;
     sim.settle = {
       multi: true, dir: 'up', action: id, next: next || null, endT,
@@ -8913,7 +8911,7 @@ function beginSettleUp(next) {
         { dur: walkDur, blendIn: 0.15, path: C.pathFront, toYaw: C.stand.yaw, chair: [DINING_CHAIR_PULL, DINING_CHAIR_PULL],
           poseFn: (lt) => poseWalkM(lt) },
         { dur: pushDur, blendIn: 0.14, from: C.back, to: C.stand, chair: [DINING_CHAIR_PULL, 0],
-          poseFn: (lt) => poseEatChairHold(lt, pushDur, true) },
+          poseFn: (lt) => isMeal ? poseMealChairHold(lt, pushDur, true) : poseEatChairHold(lt, pushDur, true) },
       ],
     };
     return;
@@ -8964,7 +8962,7 @@ function finishAction() {
   else if (id === 'cook') addMoodlet('cook', { emoji: '🍳', label: '下厨的成就感', weight: 2, emotion: 'proud', dur: 55 });
   else if (id === 'eat') addMoodlet('eat', { emoji: '🍽️', label: '吃饱喝足', weight: 2, emotion: 'content', dur: 70 });
   else if (id === 'meal_stove' || id === 'meal_oven') addMoodlet('meal_cook', { emoji: '😎', label: '亲手准备一餐', weight: 2, emotion: 'proud', dur: 60 });
-  else if (id === 'meal_island_eat') {
+  else if (id === 'meal_table_eat') {
     const fm = FOOD_MOODS[meal.foodIdx] || FOOD_MOODS[0];
     addMoodlet('meal_food', { emoji: fm.emoji, label: fm.label, weight: 3, emotion: 'content', dur: 85 });
   } else if (id === 'meal_dish') addMoodlet('meal_dish', { emoji: '🧽', label: '收拾得干干净净', weight: 1, emotion: 'happy', dur: 45 });
@@ -9572,6 +9570,7 @@ const LL_DELAY = 0.92;          // 秒：跟在 CC 身后约 0.9 秒，动作自
 const _llHist = [];
 const _llInfo = { x: 0, z: 0, yaw: 0, action: null, state: 'idle' };
 let _llChatBlend = null;        // 聊天时从 CC 身后平滑挪到对面（面对面站好）
+let _llMealOff = null;          // 做饭链「端菜去餐桌→拉椅坐下→推椅→去洗碗机」期间平滑切换跟随偏移，避免 LL 瞬移
 const LL_EAT_DX = 1.034;        // 第二张北侧餐椅（6844.5,4114）相对第一张的横向位移
 const LL_SLEEP_DZ = -0.32;      // 床面横向（世界 z）
 const LL_TV_DZ = -0.46;         // 沙发往中间挪一点
@@ -9615,7 +9614,7 @@ function updateLL(now) {
       const lx = 0.0, lz = -0.50;
       ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
       oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
-    } else if (act === 'eat') { ox = LL_EAT_DX; oz = 0; }
+    } else if (act === 'eat' || (act === 'meal_table_eat' && target.state !== 'walk')) { ox = LL_EAT_DX; oz = 0; }
     else if (act === 'sleep') { ox = 0; oz = LL_SLEEP_DZ; }
     else if (act === 'watch_tv') { ox = 0; oz = LL_TV_DZ; }
     else if (act === 'cook' || act.indexOf('meal_') === 0) {
@@ -9628,6 +9627,15 @@ function updateLL(now) {
       ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
       oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw);
     }
+    if (act === 'meal_table_eat' || act === 'meal_dish') {
+      if (!_llMealOff) _llMealOff = { ox, oz, t: now };
+      const dtl = Math.min(0.12, Math.max(0.001, (now - _llMealOff.t) / 1000));
+      const kOff = 1 - Math.exp(-dtl * 9);
+      _llMealOff.ox += (ox - _llMealOff.ox) * kOff;
+      _llMealOff.oz += (oz - _llMealOff.oz) * kOff;
+      _llMealOff.t = now;
+      ox = _llMealOff.ox; oz = _llMealOff.oz;
+    } else _llMealOff = null;
     outX = target.x + ox; outZ = target.z + oz;
   }
   // —— 互动中的姿态：两人按同一互动时钟各自做随机开心手势；聊天空档保持面对面聊天姿态
@@ -9640,8 +9648,8 @@ function updateLL(now) {
   const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(target.pitch || 0));
   root.position.set(outX, target.baseY + lift + (root.userData.bob || 0) * CC_SCALE, outZ);
   root.rotation.set(wantChat ? 0 : (target.pitch || 0), outYaw, 0);
-  // 吃饭 / 岛台吃饭时给她也端上碗勺（各自骨骼上独立的一套道具）；互动中抬手做手势时先把勺子收起来
-  const showEat = (target.state === 'act') && (act === 'eat' || act === 'meal_island_eat');
+  // 吃饭 / 餐桌吃饭时给她也端上碗勺（各自骨骼上独立的一套道具）；互动中抬手做手势时先把勺子收起来
+  const showEat = (target.state === 'act') && (act === 'eat' || act === 'meal_table_eat');
   const hideSpoon = interAct && interact.type === 'eat' && !!interact._llG;
   R.props.bowl.visible = showEat; R.props.spoon.visible = showEat && !hideSpoon;
   _llInfo.x = outX; _llInfo.z = outZ; _llInfo.yaw = outYaw; _llInfo.action = act; _llInfo.state = target.state;
@@ -10542,7 +10550,7 @@ function residentJumpTo(id) {
     resetMeal(); meal.active = true; meal.foodIdx = 0;
     meal.branch = (id === 'meal_oven') ? 'oven' : 'stove';
     meal.eaten = (id === 'meal_dish');
-    meal.panDirty = (id === 'meal_stove' || id === 'meal_take' || id === 'meal_island_eat' || id === 'meal_dish');
+    meal.panDirty = (id === 'meal_stove' || id === 'meal_take' || id === 'meal_table_eat' || id === 'meal_dish');
   }
   const p = sp.poseW;
   sim.x = p.x; sim.z = p.z; sim.yaw = p.yaw; sim.pitch = p.pitch; sim.baseY = p.rootY;
@@ -10562,7 +10570,7 @@ function mealJump(foodIdx, branch, id, t) {
   resetMeal();
   meal.active = true; meal.foodIdx = foodIdx | 0; meal.branch = branch === 'oven' ? 'oven' : 'stove';
   meal.eaten = (id === 'meal_dish');
-  meal.panDirty = (id === 'meal_stove' || id === 'meal_take' || id === 'meal_island_eat' || id === 'meal_dish');
+  meal.panDirty = (id === 'meal_stove' || id === 'meal_take' || id === 'meal_table_eat' || id === 'meal_dish');
   const sp = RESIDENT_SPOTS[id]; if (!sp) return;
   const p = sp.poseW;
   sim.chain = null;
