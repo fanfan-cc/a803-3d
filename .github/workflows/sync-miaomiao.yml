@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/H4vvWWRCy3" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/zgDvHOZPsB" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -56,10 +56,24 @@ jobs:
           grep -q "meal_table_eat" /tmp/new_index.html
           grep -q "poseMealChairHold" /tmp/new_index.html
           grep -q "diningEatSlot" /tmp/new_index.html
+          grep -q "DAILY_FX" /tmp/new_index.html
+          grep -q "resetDailyFx" /tmp/new_index.html
+          grep -q "updateDailyFx" /tmp/new_index.html
+          grep -q "startBathChain" /tmp/new_index.html
+          grep -q "bath_shower" /tmp/new_index.html
+          grep -q "bath_wash" /tmp/new_index.html
+          grep -q "bath_hang" /tmp/new_index.html
+          grep -q "toilet_stand" /tmp/new_index.html
+          grep -q "poseShower" /tmp/new_index.html
+          grep -q "poseWash" /tmp/new_index.html
+          grep -q "poseHang" /tmp/new_index.html
+          grep -q "poseToilet" /tmp/new_index.html
+          grep -q "HANG_RISE_T0" /tmp/new_index.html
+          grep -q "balcony_rack_stand" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: eat meals only at dining table with chair pull/sit/push"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: daily bath, toilet, laundry and smart drying rack"; git push; fi
