@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/jL3NyVDM5h" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/trU1zRgSf4" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -93,6 +93,7 @@ jobs:
           grep -q "finishUBC" /tmp/new_index.html
           grep -q "jfrrkcqKj5" /tmp/new_index.html
           grep -q "UBC_HAND_ROLL" /tmp/new_index.html
+          grep -q "UBC_HAND_ROLL_R" /tmp/new_index.html
           grep -q "applyUBCFingers" /tmp/new_index.html
           grep -q "updateUBCAdduct" /tmp/new_index.html
           grep -q "placeEatBowl" /tmp/new_index.html
@@ -138,4 +139,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: guest bath curtain partition + pull-curtain shower animations for both baths"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: per-side wrist roll fix so both palms face inward naturally"; git push; fi
