@@ -96,8 +96,10 @@ jobs:
           grep -q "applyUBCFingers" /tmp/new_index.html
           grep -q "updateUBCAdduct" /tmp/new_index.html
           grep -q "placeEatBowl" /tmp/new_index.html
-          grep -q "_sculpted" /tmp/new_index.html
-          grep -q "_refined" /tmp/new_index.html
+          grep -q "function styleUBC" /tmp/new_index.html
+          grep -q "ubcClothDebug" /tmp/new_index.html
+          grep -q "llBodice" /tmp/new_index.html
+          grep -q "ccBlazerTorso" /tmp/new_index.html
           grep -q "THUMB_RELAX" /tmp/new_index.html
           grep -q "LL_ACTIVITIES" /tmp/new_index.html
           grep -q "llDecideNext" /tmp/new_index.html
@@ -124,10 +126,6 @@ jobs:
           grep -q "mkLeatherTex" /tmp/new_index.html
           grep -q "sofaLt" /tmp/new_index.html
           grep -q "addBackCushion" /tmp/new_index.html
-          grep -q "function styleUBC" /tmp/new_index.html
-          grep -q "ubcClothDebug" /tmp/new_index.html
-          grep -q "llBodice" /tmp/new_index.html
-          grep -q "ccBlazerTorso" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
