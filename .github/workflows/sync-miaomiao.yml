@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/CeFBQrXLxL" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/2Ry1rFlEVT" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -84,10 +84,16 @@ jobs:
           grep -q "poseCall" /tmp/new_index.html
           grep -q "placeCallPhone" /tmp/new_index.html
           grep -q "CALL_LINES" /tmp/new_index.html
+          grep -q "UBC_GLB_URL" /tmp/new_index.html
+          grep -q "setupRetarget" /tmp/new_index.html
+          grep -q "syncUBC" /tmp/new_index.html
+          grep -q "buildCloth" /tmp/new_index.html
+          grep -q "finishUBC" /tmp/new_index.html
+          grep -q "pOoajpDXVt" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: sofa phone + call action"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: UBC characters + outfits"; git push; fi
