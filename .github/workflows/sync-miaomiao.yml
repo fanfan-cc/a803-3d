@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/zgDvHOZPsB" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/CHMvrlbvEc" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -70,10 +70,16 @@ jobs:
           grep -q "poseToilet" /tmp/new_index.html
           grep -q "HANG_RISE_T0" /tmp/new_index.html
           grep -q "balcony_rack_stand" /tmp/new_index.html
+          grep -q "poseReadBook" /tmp/new_index.html
+          grep -q "startReadAction" /tmp/new_index.html
+          grep -q "placeReadBook" /tmp/new_index.html
+          grep -q "read_sofa" /tmp/new_index.html
+          grep -q "read_chair" /tmp/new_index.html
+          grep -q "bookCoverTex" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: daily bath, toilet, laundry and smart drying rack"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: sofa and dining chair reading action"; git push; fi
