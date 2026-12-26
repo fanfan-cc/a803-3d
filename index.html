@@ -336,6 +336,7 @@
       <button data-simact="toilet">上厕所</button>
       <button data-simact="read">看书</button>
       <button data-simact="phone">玩手机</button>
+      <button data-simact="call">打电话</button>
     </div>
     <div class="rfoot">
       <span class="rswap"><span>自由活动</span><button class="sw on" id="rAutoBtn" role="switch" aria-checked="true" aria-label="自由活动开关"></button></span>
@@ -6608,13 +6609,18 @@ const RESIDENT_SPOTS = {
     label: '客厅沙发', stand: { x: 7002, y: 2615, yaw: -Math.PI / 2 },
     pose: { x: 7225, y: 2615, yaw: -Math.PI / 2, rootY: RESIDENT_SOFA_ROOT },
   },
+  /* —— 日常动作：站在客厅地毯边给朋友打电话（一手举手机贴耳，一手比划，冒出聊天气泡） —— */
+  call_talk: {
+    label: '客厅窗边', stand: { x: 7193.6, y: 3650, yaw: Math.PI / 2 },
+    pose: { x: 7193.6, y: 3650, yaw: Math.PI / 2, rootY: 0 },
+  },
 };
 const RESIDENT_STAND_NODE = {
   cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_stand',
   meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
   meal_table_eat: 'dining_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
   bath_shower: 'shower_stand', bath_wash: 'balcony_washer_stand', bath_hang: 'balcony_rack_stand', toilet: 'toilet_stand',
-  read_sofa: 'sofa_stand', read_chair: 'dining_stand', phone_sofa: 'sofa_stand',
+  read_sofa: 'sofa_stand', read_chair: 'dining_stand', phone_sofa: 'sofa_stand', call_talk: 'chat_stand',
 };
 
 /* ---- 四个动作 ---- */
@@ -6646,6 +6652,9 @@ const RESIDENT_ACTIONS = {
   /* —— 日常动作：窝在沙发上刷手机（屏幕发光、点按滑动、偶尔笑一下） —— */
   phone:           { name: '玩手机',   dur: 0,    need: null,    thought: '坐下来刷会儿手机',               doing: '找手机中' },
   phone_sofa:      { name: '玩手机',   dur: 15.0, need: 'fun',   thought: '窝到沙发上刷会儿手机',           doing: '在沙发上玩手机' },
+  /* —— 日常动作：站着打电话和朋友聊天（手机贴耳、空手比划、偶尔大笑，冒出聊天气泡） —— */
+  call:            { name: '打电话',   dur: 0,    need: null,    thought: '给朋友打个电话聊聊',             doing: '拨电话中' },
+  call_talk:       { name: '打电话',   dur: 18.0, need: 'fun',   thought: '站在客厅给朋友打个电话聊聊',     doing: '打电话和朋友聊天' },
 };
 /* 互动动作的随机时长与文案（在 updateResident 中用 interact.dur 覆盖默认 dur） */
 const INTERACT_DEFS = {
@@ -8568,6 +8577,32 @@ function posePhone(t) {
   });
 }
 
+/* —— 日常动作姿态：站着打电话和朋友聊天（右手举手机贴右耳，左手比划，偶尔大笑） —— */
+function poseCall(t) {
+  const br = Math.sin(t * 1.7), talk = Math.sin(t * 2.7);
+  const gest = mealKf(t, [[2.2, 0], [2.6, 1], [3.5, 1], [3.9, 0]]) + mealKf(t, [[6.0, 0], [6.4, 1], [7.4, 1], [7.8, 0]])
+    + mealKf(t, [[12.0, 0], [12.4, 1], [13.4, 1], [13.8, 0]]) + mealKf(t, [[14.8, 0], [15.0, 1], [15.8, 1], [16.2, 0]]);
+  const gest2 = 0.5 + 0.5 * Math.sin(t * 4.6);
+  const laugh = mealKf(t, [[8.9, 0], [9.3, 1], [10.6, 1], [11.1, 0]]) + mealKf(t, [[15.9, 0], [16.2, 1], [17.0, 1], [17.4, 0]]);
+  const sh = Math.sin(t * 8.0);
+  return Object.assign({}, RESIDENT_ZERO, {
+    hipL: -0.02, hipR: 0.03, hipLz: 0.05 + 0.015 * Math.sin(t * 0.45), hipRz: -0.04, kneeL: 0.035, kneeR: 0.045 + 0.025 * br,
+    spineX: 0.02 + 0.012 * br - 0.07 * laugh + 0.02 * gest,
+    spineY: 0.05 * Math.sin(t * 0.62) + 0.04 * gest,
+    spineZ: 0.03 * Math.sin(t * 0.85) + 0.022 * sh * laugh,
+    headX: 0.02 + 0.045 * talk - 0.10 * laugh,
+    headY: 0.12 * Math.sin(t * 0.7) + 0.05 * gest,
+    headZ: 0.07 + 0.04 * Math.sin(t * 1.05) + 0.05 * sh * laugh,
+    armRx: 0.16 + 0.02 * br - 0.02 * laugh, armRz: 1.72, elbowR: 2.64 + 0.025 * br - 0.03 * laugh,   // 右手举着手机贴在耳边（肩前抬+内收+屈肘，实测 RightHand 落在右耳侧）
+    armLx: -0.04 - 0.52 * gest, armLz: -0.30 - 0.10 * gest * gest2, elbowL: -0.16 - 1.05 * gest - 0.08 * gest2 * gest,   // 空着的左手自然下垂，说话时抬起比划
+    bob: 0.004 * br + 0.012 * Math.abs(sh) * laugh,
+    eye: 1,
+  });
+}
+const CALL_TIMES = [1.1, 4.3, 7.4, 10.3, 13.3, 16.1];
+const CALL_LINES = ['喂～在干嘛呀？', '哈哈哈真的吗', '最近怎么样呀？', '好呀改天一起吃饭', '嗯嗯我也觉得！', '拜拜～下次再聊'];
+const callFx = { idx: 0, t: -1 };
+
 /* —— 动捕版动作：cook / eat / watch_tv 全身（或上半身）由 CMU 真人动捕驱动；sleep 仍为程序化姿态 —— */
 const MOCAP_EAT_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.50, hipR: -1.50, hipLz: 0.06, hipRz: -0.06, kneeL: 1.50, kneeR: 1.50 });
 const MOCAP_TV_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.48, hipR: -1.40, hipLz: 0.07, hipRz: -0.03, kneeL: 1.42, kneeR: 1.50, armLx: -0.22, armLz: -0.26, elbowL: -0.62, armRx: -0.22, armRz: 0.26, elbowR: -0.62 });
@@ -8580,6 +8615,7 @@ function poseForAction(id, t) {
   if (id === 'read_sofa') return poseReadSofa(t);
   if (id === 'read_chair') return poseReadChair(t);
   if (id === 'phone_sofa') return posePhone(t);
+  if (id === 'call_talk') return poseCall(t);
   if (id === 'meal_fridge') return poseMealFridge(t);
   if (id === 'meal_oven') return poseMealOven(t);
   if (id === 'meal_stove') return { mocap: 'cook', t: t * 1.08, base: RESIDENT_ZERO, bob: 0 };
@@ -8632,7 +8668,7 @@ function showResidentProps(id) {
   P.spoon.visible = id === 'eat';
   P.pan.visible = (id === 'cook' || id === 'meal_stove' || id === 'meal_take');
   P.book.visible = (id === 'read_sofa' || id === 'read_chair');
-  P.phone.visible = (id === 'phone_sofa');
+  P.phone.visible = (id === 'phone_sofa' || id === 'call_talk');
 }
 function hideResidentProps() {
   const P = resident.props;
@@ -8668,6 +8704,20 @@ function placePhone(R, t, visible) {
   R.rig.root.worldToLocal(_phV);
   ph.position.set(_phV.x + PHONE_OFF.x, _phV.y + PHONE_OFF.y, _phV.z + PHONE_OFF.z);
   ph.rotation.set(PHONE_ROT.x, PHONE_ROT.y, PHONE_ROT.z + 0.025 * Math.sin(t * 1.4));
+}
+/* 打电话时：手机竖着贴在右耳边，屏幕朝向脸侧，背面朝外 */
+const _phC = new THREE.Vector3();
+const PHONE_CALL_OFF = { x: 0.010, y: 0.015, z: 0.005 };
+function placeCallPhone(R, t, visible) {
+  const ph = R.props && R.props.phone; if (!ph) return;
+  ph.visible = !!visible;
+  if (!visible || !R.rig.ready) return;
+  const B = R.rig.bones; if (!B.RightHand) return;
+  R.rig.root.updateMatrixWorld(true);
+  B.RightHand.getWorldPosition(_phC);
+  R.rig.root.worldToLocal(_phC);
+  ph.position.set(_phC.x + PHONE_CALL_OFF.x, _phC.y + PHONE_CALL_OFF.y, _phC.z + PHONE_CALL_OFF.z);
+  ph.rotation.set(-0.06, Math.PI / 2, 0.07);
 }
 
 /* ---------- 路径：图上的 BFS ---------- */
@@ -9585,6 +9635,7 @@ function startAction(id, fromChain) {
   if (id === 'bath') { startBathChain(); return; }
   if (id === 'read') { startReadAction(); return; }
   if (id === 'phone') { startAction('phone_sofa'); return; }
+  if (id === 'call') { startAction('call_talk'); return; }
   const act = RESIDENT_ACTIONS[id]; if (!act) return;
   if (!fromChain) { sim.chain = null; resetMeal(); resetDailyFx(false); }
   if (sim.state === 'walk' && sim.onEdge) {
@@ -9802,6 +9853,7 @@ function finishAction() {
   else if (id === 'toilet') addMoodlet('toilet', { emoji: '😌', label: '上完厕所一身轻松', weight: 1, emotion: 'relaxed', dur: 40 });
   else if (id === 'read_sofa' || id === 'read_chair') addMoodlet('read', { emoji: '📖', label: '安静看了会儿书', weight: 2, emotion: 'relaxed', dur: 65 });
   else if (id === 'phone_sofa') addMoodlet('phone', { emoji: '📱', label: '刷手机放松一下', weight: 2, emotion: 'happy', dur: 55 });
+  else if (id === 'call_talk') addMoodlet('call', { emoji: '📞', label: '和朋友聊得好开心', weight: 2, emotion: 'happy', dur: 60 });
   // —— 动作链：还有下一步就接着走 ——
   if (sim.chain && sim.chain.length) {
     if (id === 'meal_stove') meal.panDirty = true;
@@ -9840,6 +9892,13 @@ function finishAction() {
     });
     return;
   }
+  if (id === 'call_talk') {
+    beginSettleUp(() => {
+      if (sim.auto) decideNext();
+      else { sim.thought = '电话打完啦，等你安排'; }
+    });
+    return;
+  }
   if (id === 'meal_dish') {
     beginSettleUp(() => {
       resetMeal();
@@ -9869,16 +9928,17 @@ function decideNext() {
     interact.actsSince++;
     if (tryStartInteraction()) return;
   }
-  // 偶发的日常动作：按随机冷却 + 概率去洗澡（连带洗衣服、晾衣服）、上厕所、看书，或窝在沙发上玩手机
+  // 偶发的日常动作：按随机冷却 + 概率去洗澡（连带洗衣服、晾衣服）、上厕所、看书、玩手机，或给朋友打电话聊天
   if (sim.auto) {
     const now = performance.now();
     if (now >= daily.autoReadyAt && Math.random() < 0.20) {
       daily.autoReadyAt = now + 55000 + Math.random() * 40000;
       const dr = Math.random();
-      if (dr < 0.36) startBathChain();
-      else if (dr < 0.54) startAction('toilet');
-      else if (dr < 0.74) startReadAction();
-      else startAction('phone_sofa');
+      if (dr < 0.30) startBathChain();
+      else if (dr < 0.45) startAction('toilet');
+      else if (dr < 0.62) startReadAction();
+      else if (dr < 0.80) startAction('phone_sofa');
+      else startAction('call_talk');
       return;
     }
   }
@@ -9980,6 +10040,17 @@ function updateResidentFx(now) {
   placeReadBook(resident, t, reading);
   const phoning = (sim.state === 'act' && sim.action === 'phone_sofa');
   placePhone(resident, t, phoning);
+  const calling = (sim.state === 'act' && sim.action === 'call_talk');
+  placeCallPhone(resident, t, calling);
+  // 打电话时按时间点冒出几句和朋友聊天的气泡
+  if (calling) {
+    if (sim.t < callFx.t - 0.4) callFx.idx = 0;
+    callFx.t = sim.t;
+    if (callFx.idx < CALL_TIMES.length && sim.t >= CALL_TIMES[callFx.idx] && sim.t - CALL_TIMES[callFx.idx] < 0.8) {
+      spawnInteractFx('bubble', CALL_LINES[callFx.idx], 'cc', 1.75);
+      callFx.idx++;
+    }
+  } else { callFx.idx = 0; callFx.t = -1; }
   updateMealFx(now);
   updateDailyFx(now);
 }
@@ -9992,6 +10063,7 @@ function syncResidentUI() {
   else if (rawAct && rawAct.indexOf('bath_') === 0) actId = 'bath';
   else if (rawAct && rawAct.indexOf('read_') === 0) actId = 'read';
   else if (rawAct === 'phone_sofa') actId = 'phone';
+  else if (rawAct === 'call_talk') actId = 'call';
   const mood = getMoodState();
   const moodSig = [mood.id, mood.score, mood.chips.map(c => c.id + ':' + c.label).join(','), mood.extra].join(':');
   const sig = [sim.state, rawAct, sim.thought, sim.auto ? 1 : 0, sim.needs.energy, sim.needs.hunger, sim.needs.fun, sim.settle ? sim.settle.dir : '', moodSig].join('|');
@@ -10515,6 +10587,7 @@ function updateLL(now) {
     else if (act === 'sleep') { ox = 0; oz = LL_SLEEP_DZ; }
     else if (act === 'watch_tv') { ox = 0; oz = LL_TV_DZ; }
     else if (act === 'read_sofa' || act === 'phone_sofa') { ox = 0; oz = LL_TV_DZ; }   // 沙发看书/玩手机时也并排窝在沙发上（各看各的）
+    else if (act === 'call_talk') { const lx = -0.50, lz = -0.10; ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw); oz = -lx * Math.sin(target.yaw) + lz * Math.cos(target.yaw); }   // 打电话：LL 站在 CC 右手边（空手比划的一侧留空，不挡手势）
     else if (act === 'cook' || act.indexOf('meal_') === 0) {
       const lx = -0.52, lz = 0.0;
       ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
