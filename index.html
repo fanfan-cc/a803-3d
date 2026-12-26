@@ -7002,6 +7002,8 @@ function buildResident(variant) {
     const closedEyes = (p.eye !== undefined && p.eye < 0.6);
     if (rig.lids) rig.lids.visible = closedEyes;
     if (rig.eyes) rig.eyes.visible = !closedEyes;
+    rig.gripL = (p.gripL === undefined) ? 0.24 : p.gripL;
+    rig.gripR = (p.gripR === undefined) ? 0.24 : p.gripR;
     if (rig.ubcMode) { syncUBC(false); }
     else if (rig.headBone) rig.headBone.getWorldPosition(rig.headWorld);
   }
@@ -7030,7 +7032,13 @@ function buildResident(variant) {
       if (fr > 1e-5) { _mH1.set(raw[o1] / 100, raw[o1 + 1] / 100, raw[o1 + 2] / 100); _mH0.lerp(_mH1, fr); }
       B.Hips.position.copy(rig.restHipsPos).add(_mH0);
     }
-    if (rig.ubcMode) syncUBC(!!mc.hips);
+    if (rig.ubcMode) {
+      // 动捕动作的握持强度：做饭右手握锅铲、吃饭左手端碗右手拿勺、走路自然微屈
+      if (name === 'cook') { rig.gripL = 0.40; rig.gripR = 0.82; }
+      else if (name === 'eat') { rig.gripL = 0.55; rig.gripR = 0.84; }
+      else { rig.gripL = 0.30; rig.gripR = 0.30; }
+      syncUBC(!!mc.hips);
+    }
   }
   rig.applyCC = applyCCPose; rig.applyMocap = applyMocapBones;
 
@@ -7039,6 +7047,43 @@ function buildResident(variant) {
   const _uV1 = new THREE.Vector3(), _uV2 = new THREE.Vector3(), _uV3 = new THREE.Vector3();
   for (const nm of CC_BONE_NAMES) _WcQ[nm] = new THREE.Quaternion();
   for (const un of UBC_ORDER) _WuQ[un] = new THREE.Quaternion();
+  const UBC_HAND_ROLL = Math.PI / 2;   // 手腕滚转校准：UBC 掌面相对 CC 骨轴差 90°（否则摊开手掌朝上）
+  const _uHR = new THREE.Quaternion().setFromAxisAngle(_AY, UBC_HAND_ROLL);
+  const _uFQ = new THREE.Quaternion(), _uFQ2 = new THREE.Quaternion();
+  function applyUBCFingers() {
+    const u = rig.ubc; if (!u || !u.fingers) return;
+    const gL = rig.gripL == null ? 0.24 : rig.gripL, gR = rig.gripR == null ? 0.24 : rig.gripR;
+    for (const f of u.fingers) {
+      const g = (f.side === 'l' ? gL : gR) * f.w;
+      if (f.thumb) {
+        const sg = f.side === 'l' ? 1 : -1;
+        _uFQ.setFromAxisAngle(_AX, sg * g * 0.6);
+        _uFQ2.setFromAxisAngle(_AZ, sg * g * 0.5);
+        _uFQ.multiply(_uFQ2);
+      } else {
+        _uFQ.setFromAxisAngle(_AX, g);
+      }
+      f.b.quaternion.copy(f.q0).multiply(_uFQ);
+    }
+  }
+
+  /* UBC 体型适配：UBC 肩宽/胯宽明显大于原 CC 模型，同样角度下手臂更外张、坐姿双膝更开；
+     在重定向前对整条手臂/腿链做小幅内收（仅在自然下垂的手臂、屈髋坐姿时生效，不影响挥手/举手等动作） */
+  const UBC_ARM_ADDUCT = 0.20, UBC_HIP_ADDUCT = 0.17;
+  const _uAddAL = new THREE.Quaternion(), _uAddAR = new THREE.Quaternion(), _uAddLL = new THREE.Quaternion(), _uAddLR = new THREE.Quaternion();
+  const _uArmAddOf = { upperarm_l: _uAddAL, lowerarm_l: _uAddAL, hand_l: _uAddAL, upperarm_r: _uAddAR, lowerarm_r: _uAddAR, hand_r: _uAddAR,
+    thigh_l: _uAddLL, calf_l: _uAddLL, foot_l: _uAddLL, thigh_r: _uAddLR, calf_r: _uAddLR, foot_r: _uAddLR };
+  function updateUBCAdduct() {
+    const cl = (x) => Math.max(0, Math.min(1, x));
+    _uV3.set(0, 1, 0).applyQuaternion(_WcQ.LeftArm);
+    _uAddAL.setFromAxisAngle(_AZ, -UBC_ARM_ADDUCT * cl((_uV3.x - 0.25) / 0.30) * cl((-0.30 - _uV3.y) / 0.40));
+    _uV3.set(0, 1, 0).applyQuaternion(_WcQ.RightArm);
+    _uAddAR.setFromAxisAngle(_AZ, UBC_ARM_ADDUCT * cl((-_uV3.x - 0.25) / 0.30) * cl((-0.30 - _uV3.y) / 0.40));
+    _uV3.set(0, 1, 0).applyQuaternion(_WcQ.LeftUpLeg);
+    _uAddLL.setFromAxisAngle(_AZ, -UBC_HIP_ADDUCT * cl((_uV3.y + 0.90) / 0.55));
+    _uV3.set(0, 1, 0).applyQuaternion(_WcQ.RightUpLeg);
+    _uAddLR.setFromAxisAngle(_AZ, UBC_HIP_ADDUCT * cl((_uV3.y + 0.90) / 0.55));
+  }
 
   /* 把 CC 虚拟骨架当前姿态增量（相对其静止姿态，root 局部空间）重定向到 UBC 骨架 */
   function syncUBC(moveHips) {
@@ -7048,17 +7093,21 @@ function buildResident(variant) {
       const b = B[nm]; if (!b) continue;
       _WcQ[nm].copy(par[nm] ? _WcQ[par[nm]] : rig.rest.pwRel[nm]).multiply(b.quaternion);
     }
+    updateUBCAdduct();
     for (const un of UBC_ORDER) {
       const b = u.bones[un]; if (!b) continue;
       const s = u.drive[un]; if (!s) continue;
       _uQ1.copy(_WcQ[s.cc]).multiply(s.invRestW);            // Delta = Wc_posed · Wc_rest^-1
       _uQ2.copy(_uQ1).multiply(s.baseW);                     // Des  = Delta · Align · Wu_rest
+      const addQ = _uArmAddOf[un]; if (addQ) _uQ2.premultiply(addQ);
       _WuQ[un].copy(_uQ2);
       const par = UBC_PAR[un];
       const pq = par ? _WuQ[par] : u.parentW;
       _uQ3.copy(pq).invert().multiply(_uQ2);
       b.quaternion.copy(_uQ3);
+      if (un === 'hand_l' || un === 'hand_r') b.quaternion.multiply(_uHR);   // 腕部滚转校准（掌心朝向与 CC 原动作一致）
     }
+    applyUBCFingers();   // 手指自然微屈 / 握持弯曲（按当前动作的握持强度）
     // 髋部位移（CMU 动捕的 Hips 平移）：把 CC 的hips位移映射到 UBC pelvis
     if (moveHips && u.pelvisRest) {
       B.Hips.getWorldPosition(_uV1);
@@ -7099,24 +7148,16 @@ function buildResident(variant) {
       u.restLocalQ[un] = b.quaternion.clone();
     }
     u.restLocalQ.pelvis = u.bones.pelvis.position.clone();
-    // 各骨 Align：UBC 静止肢段方向 → CC 静止肢段方向（按 CC 真实父子链取对应肢段）
+    // 全姿态对齐（含绕骨长轴的扭转）：两套骨架的局部 Y 轴都沿骨段方向，
+    // 直接把 UBC 静止世界朝向对齐到 CC 静止世界朝向（Align = Wc_rest · inv(Wu_rest)）。
+    // 这样施加 CC 的姿态增量 Δ 后：UBC 世界朝向 = Δ·Wc_rest = Wc_posed，
+    // 肢段方向、肘/膝弯折平面和手掌朝向都与 CC 原动作完全一致（只靠最短弧对齐方向会丢扭转，导致手臂外张、手掌摊开、膝盖外撇）。
     const align = {};
-    for (const nm of order) {
-      const ch = UBC_ALIGN_CHILD[nm];
-      if (!ch || !u.restPos[UBC_MAP[ch]] || !rig.ccRestPos[ch]) {
-        const ap = UBC_ALIGN_PARENT[nm];
-        if (ap && align[ap]) align[nm] = align[ap].clone(); else align[nm] = new THREE.Quaternion();
-        continue;
-      }
-      _uV1.copy(u.restPos[UBC_MAP[ch]]).sub(u.restPos[UBC_MAP[nm]]).normalize();
-      _uV2.copy(rig.ccRestPos[ch]).sub(rig.ccRestPos[nm]).normalize();
-      align[nm] = new THREE.Quaternion().setFromUnitVectors(_uV1, _uV2);
-    }
     for (const un of UBC_ORDER) {
       const cc = Object.keys(UBC_MAP).find(k => UBC_MAP[k] === un) || null;
-      if (!cc || !u.restW[un]) continue;
-      const baseW = align[cc].clone().multiply(u.restW[un]);
-      u.drive[un] = { cc, baseW, invRestW: rig.ccRestW[cc].clone().invert() };
+      if (!cc || !u.restW[un] || !rig.ccRestW[cc]) continue;
+      align[cc] = rig.ccRestW[cc].clone().multiply(u.restW[un].clone().invert());
+      u.drive[un] = { cc, baseW: rig.ccRestW[cc].clone(), invRestW: rig.ccRestW[cc].clone().invert() };
     }
     // pelvis 的父节点（root 骨）相对 resident root 的静止姿态
     const pnode = u.bones.pelvis.parent;
@@ -7234,6 +7275,15 @@ function buildResident(variant) {
     });
     const u = { bones: ub, drive: {}, restW: {}, restPos: {}, restLocalQ: {}, parentW: null, parentPos: null, pelvisRest: false, hipScale: 1.0, meshes };
     rig.ubc = u;
+    // 手指骨骼（UBC 自带 5 指×3 节）：用于自然微屈和握持动作
+    u.fingers = [];
+    const _fJ = { thumb: [0.50, 0.62, 0.52], index: [0.72, 0.92, 0.62], middle: [0.78, 0.98, 0.66], ring: [0.85, 1.02, 0.70], pinky: [0.92, 1.05, 0.74] };
+    const _fS = { index: 0.95, middle: 1.0, ring: 1.06, pinky: 1.12, thumb: 1.0 };
+    for (const o of Object.values(ub)) {
+      const fm = /^(thumb|index|middle|ring|pinky)_(01|02|03)_(l|r)$/.exec(o.name || ''); if (!fm) continue;
+      const fn = fm[1], j = +fm[2] - 1;
+      u.fingers.push({ b: o, q0: o.quaternion.clone(), w: _fJ[fn][j] * _fS[fn], side: fm[3], thumb: fn === 'thumb' });
+    }
     const hairPick = IS_LL ? 'Hair_Long' : 'Hair_Buns';
     const hairTint = IS_LL ? 0x1c1a22 : 0x7d6457;      // LL 蓝黑长直 / CC 灰棕丸子头
     const browTint = IS_LL ? 0x18171d : 0x4a3d36;
@@ -8467,6 +8517,7 @@ function poseEatChairHold(t, dur, push) {
     armLz: -(0.30 + 0.17 * reach), armRz: 0.30 + 0.17 * reach,
     elbowL: -0.98 * reach, elbowR: -0.98 * reach,
     twistL: 1.30 * reach, twistR: -1.30 * reach,
+    gripL: 0.35 + 0.26 * reach, gripR: 0.35 + 0.26 * reach,
     bob: push ? 0.005 * effort : -0.004 * effort,
     eye: 1,
   };
@@ -8495,6 +8546,7 @@ function poseMealChairHold(t, dur, push) {
     armLx: (-0.74 + 0.42 * pArm) * reach, armLz: -(0.30 + 0.17 * reach),
     elbowL: -0.98 * reach, twistL: 1.30 * reach,
     armRx: -0.56 + carry, armRz: 0.16, elbowR: -1.22 + carry * 0.6,
+    gripL: 0.35 + 0.26 * reach, gripR: 0.56,
     bob: push ? 0.005 * effort : -0.004 * effort,
     eye: 1,
   };
@@ -8506,6 +8558,7 @@ const EAT_SIT_POSE = Object.assign({}, RESIDENT_ZERO, {
   hipL: -1.50, hipR: -1.50, hipLz: 0.06, hipRz: -0.06, kneeL: 1.50, kneeR: 1.50,
   armLx: 0.16, armLz: -0.22, elbowL: 0.62,
   armRx: 0.16, armRz: 0.22, elbowR: 0.62,
+  gripL: 0.36, gripR: 0.36,
 });
 
 function poseEatSitDown(w) {
@@ -8720,6 +8773,7 @@ function poseShower(t) {
   p.armLx = aLx; p.armRx = aRx; p.armLz = aLz; p.armRz = aRz; p.elbowL = eL; p.elbowR = eR;
   p.bob = 0.004 * Math.sin(t * 2.0) * (1 - k5);
   p.eye = 1 - 0.65 * k1 + 0.65 * k1 * k5;
+  p.gripL = 0.34 + 0.16 * k1 + 0.16 * k5; p.gripR = 0.34 + 0.16 * k1 + 0.16 * k5;
   return p;
 }
 
@@ -8761,6 +8815,7 @@ function poseWash(t) {
   aLx = L(aLx, 0.02, wt); aLz = L(aLz, -0.30, wt); eL = L(eL, -0.08, wt);
   p.armLx = aLx; p.armRx = aRx; p.armLz = aLz; p.armRz = aRz; p.elbowL = eL; p.elbowR = eR;
   p.bob = 0.004 * Math.sin(t * 2.0);
+  { const g = Math.min(1, low + load); p.gripL = 0.34 + 0.28 * g; p.gripR = 0.34 + 0.28 * g; }
   return p;
 }
 
@@ -8797,6 +8852,7 @@ function poseHang(t) {
   aLx = L(aLx, 0.62, reach); aLz = L(aLz, 0.42, reach); eL = L(eL, 0.72, reach);
   p.armLx = aLx; p.armRx = aRx; p.armLz = aLz; p.armRz = aRz; p.elbowL = eL; p.elbowR = eR;
   p.bob = 0.004 * Math.sin(t * 2.2) + 0.010 * reach * Math.abs(Math.sin(t * 3.4));
+  { const g = Math.min(1, put + reach); p.gripL = 0.36 + 0.30 * g; p.gripR = 0.36 + 0.30 * g; }
   return p;
 }
 
@@ -8812,6 +8868,7 @@ function poseToilet(t) {
     armRx: base.armRx - 0.42 * phone,
     armRz: base.armRz - 0.02 * phone,
     elbowR: base.elbowR - 0.32 * phone,
+    gripL: 0.36, gripR: 0.36 + 0.26 * phone,
     bob: 0,
   });
 }
@@ -8837,6 +8894,7 @@ function poseReadBook(t, sofa) {
     armRx: -0.60 - 0.06 * turn + 0.03 * br,            // 翻页时右手略微抬起
     armRz: 1.00 + 0.05 * turn,
     elbowR: -1.32 - 0.04 * br - 0.10 * turn,
+    gripL: 0.64, gripR: 0.64 - 0.22 * turn,   // 双手握书边，翻页时右手松开些
     bob: 0,
     eye: 1,
   });
@@ -8865,6 +8923,7 @@ function posePhone(t) {
     armLx: -0.48 - 0.03 * tap - 0.03 * swipe,           // 左手伸到屏幕前点按/向右滑
     armLz: -1.42 - 0.03 * tap - 0.14 * swipe,
     elbowL: -1.22 - 0.05 * tap + 0.06 * swipe,
+    gripR: 0.80, gripL: 0.34,
     bob: 0.0025 * br + 0.006 * Math.abs(Math.sin(t * 2.6)) * laugh,
     eye: 1,
   });
@@ -8888,6 +8947,7 @@ function poseCall(t) {
     headZ: 0.07 + 0.04 * Math.sin(t * 1.05) + 0.05 * sh * laugh,
     armRx: 0.30 + 0.02 * br - 0.02 * laugh, armRz: 1.60, elbowR: 2.70 + 0.025 * br - 0.03 * laugh,   // 右手举着手机贴在右耳侧（UBC 骨架实测校准）
     armLx: -0.04 - 0.52 * gest, armLz: -0.30 - 0.10 * gest * gest2, elbowL: -0.16 - 1.05 * gest - 0.08 * gest2 * gest,   // 空着的左手自然下垂，说话时抬起比划
+    gripR: 0.90, gripL: 0.30,
     bob: 0.004 * br + 0.012 * Math.abs(sh) * laugh,
     eye: 1,
   });
@@ -9011,6 +9071,27 @@ function placeCallPhone(R, t, visible) {
   R.rig.root.worldToLocal(_phC);
   ph.position.set(_phC.x + PHONE_CALL_OFF.x, _phC.y + PHONE_CALL_OFF.y, _phC.z + PHONE_CALL_OFF.z);
   ph.rotation.set(-0.06, Math.PI / 2, 0.07);
+}
+/* 吃饭时：UBC 人物的碗托在左掌上方（碗口朝上、随手掌位置移动），不再沿用 CC 的胸口挂点 */
+const _ebA = new THREE.Vector3(), _ebQ1 = new THREE.Quaternion(), _ebQ2 = new THREE.Quaternion();
+function placeEatBowl(R, t, visible) {
+  const b = R.props && R.props.bowl; if (!b) return;
+  const u = R.rig && R.rig.ubc; if (!u || !u.bones) return;   // 非 UBC 旧蒙皮保持原挂骨位置
+  b.visible = !!visible;
+  if (!visible || !R.rig.ready || !b.parent) return;
+  const f = u.bones.middle_01_l || R.rig.bones.LeftHand; if (!f) return;
+  const root = R.rig.root;
+  root.updateMatrixWorld(true);
+  f.getWorldPosition(_ebA); root.worldToLocal(_ebA);
+  _ebA.x -= 0.004; _ebA.y += 0.048 + 0.003 * Math.sin(t * 2.4); _ebA.z += 0.010;
+  root.localToWorld(_ebA);
+  const par = b.parent;
+  par.updateWorldMatrix(true, false);
+  par.worldToLocal(_ebA);
+  b.position.copy(_ebA);
+  root.getWorldQuaternion(_ebQ1); par.getWorldQuaternion(_ebQ2);
+  b.quaternion.copy(_ebQ2.invert()).multiply(_ebQ1);
+  b.rotateX(0.07); b.rotateZ(0.04 * Math.sin(t * 1.3));
 }
 
 /* ---------- 路径：图上的 BFS ---------- */
@@ -10335,6 +10416,7 @@ function updateResidentFx(now) {
   placePhone(resident, t, phoning);
   const calling = (sim.state === 'act' && sim.action === 'call_talk');
   placeCallPhone(resident, t, calling);
+  placeEatBowl(resident, t, sim.state === 'act' && sim.action === 'eat');
   // 打电话时按时间点冒出几句和朋友聊天的气泡
   if (calling) {
     if (sim.t < callFx.t - 0.4) callFx.idx = 0;
@@ -10926,6 +11008,7 @@ function updateLL(now) {
   const showEat = (target.state === 'act') && (act === 'eat' || act === 'meal_table_eat');
   const hideSpoon = interAct && interact.type === 'eat' && !!interact._llG;
   R.props.bowl.visible = showEat; R.props.spoon.visible = showEat && !hideSpoon;
+  placeEatBowl(R, now * 0.001, showEat);
   placeReadBook(R, now * 0.001, !holdSpot && target.state === 'act' && act === 'read_sofa');
   placePhone(R, now * 0.001, !holdSpot && target.state === 'act' && act === 'phone_sofa');
   _llInfo.x = outX; _llInfo.z = outZ; _llInfo.yaw = outYaw; _llInfo.action = act; _llInfo.state = target.state;
