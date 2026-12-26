@@ -6371,8 +6371,8 @@ const RESIDENT_SPOTS = {
     pose: { x: 3450, y: 6040, yaw: Math.PI / 2, pitch: -Math.PI / 2, rootY: RESIDENT_BED_Y },
   },
   watch_tv: {
-    label: '客厅沙发', stand: { x: 7002, y: 2615, yaw: -Math.PI / 2 },      // 茶几与沙发之间，朝西看电视
-    pose: { x: 7225, y: 2615, yaw: -Math.PI / 2, rootY: RESIDENT_SOFA_ROOT },   // 坐垫前缘偏内，双膝小腿自然垂在沙发裙摆外，避免脚穿模
+    label: '客厅沙发', stand: { x: 7002, y: 2360, yaw: -Math.PI / 2 },      // 茶几与沙发之间、正对中间坐垫；和 LL 的沙发站位错开一整个坐垫（约 0.585m）
+    pose: { x: 7225, y: 2360, yaw: -Math.PI / 2, rootY: RESIDENT_SOFA_ROOT },   // 居中坐在中间坐垫、正对靠背包中心（y=2360），双膝小腿自然垂在沙发裙摆外
   },
   /* —— 做饭—吃饭—收拾 动作链各步站位 —— */
   meal_fridge: {
@@ -6400,7 +6400,7 @@ const RESIDENT_SPOTS = {
     pose: { x: 5530, y: 4466, yaw: -Math.PI / 2, rootY: 0 },
   },
   chat: {
-    // 和 LL 面对面聊天：站在客厅沙发前的地毯边空地上（sofa_n 一带），CC 在西侧朝东，LL 在东侧朝西（相距 0.62m）
+    // 和 LL 面对面聊天：站在客厅沙发西侧空地（石柱东侧），CC 在西侧 x=7193.6 朝东，LL 在东侧 x=7506.4 朝西（相距 0.62m）
     label: '客厅聊天', stand: { x: 7193.6, y: 3650, yaw: Math.PI / 2 },
     pose: { x: 7193.6, y: 3650, yaw: Math.PI / 2, rootY: 0 },
   },
@@ -6468,7 +6468,7 @@ const RESIDENT_SPOTS = {
   },
 };
 const RESIDENT_STAND_NODE = {
-  cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_stand',
+  cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_cc_stand',
   meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
   meal_table_eat: 'dining_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
   bath_shower: 'shower_stand', bath_shower_guest: 'guest_shower_stand', bath_wash: 'balcony_washer_stand', bath_hang: 'balcony_rack_stand', toilet: 'toilet_stand',
@@ -6547,6 +6547,16 @@ const RESIDENT_NODES = {
   island_nw:    [5760, 4020],
   island_stand: [6012, 4105],
   chat_stand:   [7193.6, 3650],
+  /* —— 双人互动专用站位（LL 各自独立，不再借走 CC 的站位/穿过 CC 滑入座位） —— */
+  sofa_cc_stand: [7002, 2360],      // 沙发中间坐垫正前方（CC 看电视台位，与 LL 站位错开 0.585m）
+  sofa_ll_stand: [7002, 2655],      // 沙发靠沙发_n 一侧坐垫正前方（LL 一起看电视时的座位前）
+  sofa_wait:     [7655, 3650],      // 一起看电视 / 一起聊天时 LL 先在沙发东侧等候点等 CC 到位，再走向自己的位置
+  chat_ll_stand: [7506.4, 3650],    // 聊天点东侧（INTERACT_CHAT_LL 处），与 CC 的 chat_stand 相距 0.62m
+  eat_ll_stand:  [6912.1, 3900],    // 餐桌北侧东边餐椅后方，与 CC 的 dining_stand 相距约 1.03m
+  /* —— 客厅绕行通道：避开石柱 / 沙发与 CC 站位（沙发西侧通道 / 沙发南侧东行 / 餐桌东侧南行） —— */
+  living_mid:    [7000, 3350],      // 沙发正前偏南（石柱东侧与沙发西侧之间的通道）
+  living_se:     [7550, 3250],      // 沙发南侧偏东开阔区
+  chat_bypass_s: [7400, 4000],      // 餐桌东侧开阔区（绕开 CC 聊天站位）
   /* —— 主卫（马桶 / 淋浴间）与生活阳台（洗衣机 / 小米电动晾衣架）路点 —— */
   bath_door:    [3810, 4440],
   bath_mid:     [3330, 4300],
@@ -6581,10 +6591,16 @@ const RESIDENT_NODES = {
 };
 const RESIDENT_EDGES = [
   ['living_n', 'hall_mouth'], ['living_n', 'dining_stand'], ['living_n', 'sofa_n'],
-  ['sofa_n', 'chat_stand'],
+  ['living_n', 'chat_stand'],
+  ['sofa_n', 'chat_stand'], ['sofa_n', 'eat_ll_stand'], ['sofa_n', 'sofa_wait'],
+  /* —— 客厅避让绕行通道（去集合点走客厅东/南侧，绕开 sofa_n 与对方站位） —— */
+  ['sofa_wait', 'living_ne'], ['sofa_wait', 'chat_ll_stand'], ['sofa_wait', 'living_se'],
+  ['sofa_wait', 'chat_bypass_s'],
+  ['sofa_stand', 'living_mid'], ['living_mid', 'living_se'], ['eat_ll_stand', 'chat_bypass_s'],
+  ['dining_stand', 'chat_bypass_s'],
   ['hall_mouth', 'corridor'], ['hall_mouth', 'dining_stand'], ['hall_mouth', 'sofa_stand'],
   ['dining_stand', 'sofa_n'],
-  ['sofa_n', 'sofa_stand'], ['sofa_n', 'sofa_e'],
+  ['sofa_n', 'sofa_stand'], ['sofa_stand', 'sofa_ll_stand'], ['sofa_stand', 'sofa_cc_stand'], ['sofa_n', 'sofa_cc_stand'], ['sofa_n', 'sofa_wait'], ['sofa_n', 'sofa_e'],
   ['sofa_e', 'kitchen_o'], ['kitchen_o', 'kitchen_i'], ['kitchen_i', 'cook_stand'],
   ['corridor', 'master_entry'], ['master_entry', 'master_gate'],
   ['master_gate', 'master_north'], ['master_north', 'bed_stand'],
@@ -9902,13 +9918,13 @@ function placeEatBowl(R, t, visible) {
 }
 
 /* ---------- 路径：图上的 BFS ---------- */
-function residentRoute(from, to) {
+function residentRoute(from, to, avoid) {
   if (from === to) return [];
   const q = [from], prev = {}; prev[from] = null;
   while (q.length) {
     const c = q.shift();
     if (c === to) break;
-    for (const n of (RESIDENT_ADJ[c] || [])) { if (!(n in prev)) { prev[n] = c; q.push(n); } }
+    for (const n of (RESIDENT_ADJ[c] || [])) { if (n in prev) continue; if (avoid && avoid.indexOf(n) >= 0) continue; prev[n] = c; q.push(n); }
   }
   if (!(to in prev)) return null;
   const out = []; let c = to;
@@ -11410,7 +11426,7 @@ const INTERACT_POOL = {
 };
 const INTERACT_EMOJI = { wave: '👋', cheer: '🎉', clap: '👏', heart: '❤️', laugh: '😄', dance: '🎵', highfive: '🙌' };
 const CHAT_PHRASES = ['今天好开心～', '哈哈哈', '真的吗？', '太好啦！', '嘿嘿～', '好看！', '太可爱了', '好呀好呀'];
-const INTERACT_CHAT_LL = { x: X(7350) + 0.31, z: Z(3650), yaw: -Math.PI / 2 };   // LL 在东侧朝西，与 CC 面对面
+const INTERACT_CHAT_LL = { x: X(7350) + 0.31, z: Z(3650), yaw: -Math.PI / 2 };   // LL 在东侧朝西，与 CC（x=7193.6）面对面相距 0.62m
 const interact = {
   active: false, type: null, action: null, dur: 9, clock: 0, thought: '', tag: '',
   ccSched: [], llSched: [], fxEvents: [],
@@ -11776,6 +11792,7 @@ function updateResident(now) {
       updateInteractFx(dt);
       syncResidentUI();
       updateLL(now);
+      separateResidents(dt); syncResidentTransform(); syncLLRoot();
       updateCat(now);
       return;
     }
@@ -11824,6 +11841,7 @@ function updateResident(now) {
   updateInteractFx(dt);
   syncResidentUI();
   updateLL(now);
+  separateResidents(dt); syncResidentTransform(); syncLLRoot();
   updateCat(now);
 }
 
@@ -11834,7 +11852,7 @@ function updateResident(now) {
        的互动时才走过去参与，互动结束又回到自己的生活。
    ============================================================ */
 const LL_EAT_DX = 1.034;        // 互动一起吃饭时第二张北侧餐椅相对 CC 的横向位移
-const LL_TV_DZ = -0.46;         // 互动一起看电视时 LL 在沙发上相对 CC 的错位
+const LL_TV_DZ = 0.5848;        // 互动一起看电视时 LL 坐到靠沙发_n 一侧的坐垫中心（y=2655）：CC 坐中间坐垫（y=2360），错开一整个坐垫约 0.585m 不贴肩
 const LL_ZONE_OF = {
   watch_tv: 'sofa', read_sofa: 'sofa', phone_sofa: 'sofa',
   sleep: 'bed', second_nap: 'second', second_window: 'second',
@@ -11853,7 +11871,8 @@ const LL_NODE_ZONE = {
   kitchen_o: 'kitchen', kitchen_i: 'kitchen', cook_stand: 'kitchen', island_stand: 'kitchen', island_nw: 'kitchen', fridge_stand: 'kitchen', dish_stand: 'kitchen',
   dining_stand: 'dining',
   master_north: 'bed', bed_stand: 'bed', master_gate: 'bed', master_entry: 'bed',
-  sofa_n: 'sofa', sofa_e: 'sofa', sofa_stand: 'sofa', chat_stand: 'call',
+  sofa_n: 'sofa', sofa_e: 'sofa', sofa_stand: 'sofa', sofa_ll_stand: 'sofa', sofa_cc_stand: 'sofa', sofa_wait: 'sofa',
+  chat_stand: 'call', chat_ll_stand: 'call', eat_ll_stand: 'dining',
   second_door: 'second', second_entry: 'second', second_east: 'second', second_ne: 'second', second_bedside: 'second', second_window: 'second',
   dry_door: 'dry', dry_hall: 'dry', dry_wash_stand: 'dry',
   guest_bath_door: 'guest_bath', guest_toilet_stand: 'guest_bath', guest_shower_gate: 'guest_bath', guest_shower_stand: 'guest_bath',
@@ -11892,7 +11911,15 @@ function llDecideNext() {
   // 一定概率：不在固定点位做事，随便在屋里逛逛、站一站
   const wanderP = 0.28;
   const pickWander = () => {
-    const cand = LL_WANDER_NODES.filter(n => n !== llSim.node && (!ccZone || LL_NODE_ZONE[n] !== ccZone));
+    const cand = LL_WANDER_NODES.filter(n => {
+      if (n === llSim.node) return false;
+      if (ccZone && LL_NODE_ZONE[n] === ccZone) return false;
+      const p = RESIDENT_NODE_W[n];
+      if (!p) return false;
+      // 不往 CC 跟前凑：离 CC 当前位置太近的路点直接跳过
+      if (Math.hypot(p.x - sim.x, p.z - sim.z) < 0.95) return false;
+      return true;
+    });
     if (!cand.length) { llSim.idleWait = 1.5; return false; }
     const target = randPick(cand);
     llSetWalk(target, { type: 'wander' });
@@ -11911,12 +11938,13 @@ function llDecideNext() {
 }
 
 /* —— LL 的图寻路与行走 —— */
-function llSetWalk(nodeName, goal) {
+function llSetWalk(nodeName, goal, avoidNodes) {
   if (!RESIDENT_NODE_W[nodeName]) { llIdle(1.4); return; }
   const n0 = RESIDENT_NODE_W[llSim.node];
   const wps = [];
-  if (llSim.offNode && n0 && Math.hypot(llSim.x - n0.x, llSim.z - n0.z) > 0.03) wps.push({ x: n0.x, z: n0.z, node: llSim.node });
-  const route = residentRoute(llSim.node, nodeName);
+  // 偏离路点后重走：若那个旧路点正被 CC 占着 / 正走向那里，就别折返回去堵在一起，直接奔下一个路点
+  if (llSim.offNode && n0 && Math.hypot(llSim.x - n0.x, llSim.z - n0.z) > 0.03 && Math.hypot(n0.x - sim.x, n0.z - sim.z) > 0.62) wps.push({ x: n0.x, z: n0.z, node: llSim.node });
+  const route = residentRoute(llSim.node, nodeName, avoidNodes);
   if (!route) { llIdle(1.4); return; }
   for (const nm of route) { const p = RESIDENT_NODE_W[nm]; wps.push({ x: p.x, z: p.z, node: nm }); }
   llSim.offNode = false;
@@ -11948,8 +11976,13 @@ function llWalkArrive() {
   if (g.type === 'action') llBeginSettleDown(g.action);
   else if (g.type === 'wander') { llIdle(2.0 + Math.random() * 3.4); }
   else if (g.type === 'join') {
-    if (interact.active && llSim.join && llSim.join.seq === g.seq) llBeginJoinGlide(g.seq);
-    else llIdle(1.2);
+    if (interact.active && llSim.join && llSim.join.seq === g.seq) {
+      const jt = llSim.join.type;
+      if ((jt === 'watch_tv' || jt === 'chat') && !llSim.join.walkedToSeat) {
+        // 先走到沙发东侧等候点：等 CC 到位（坐下 / 站定）不再堵着过道后，再走向自己的位置
+        llSim.join.phase = 'wait'; llSim.state = 'join'; llSim.t = 0;
+      } else llBeginJoinGlide(g.seq);
+    } else llIdle(1.2);
   }
 }
 
@@ -12052,15 +12085,16 @@ function llSettleTick(dt) {
 
 /* —— 双人互动时 LL 的加入 / 退出 —— */
 function llJoinSpec(type) {
-  if (type === 'chat') return { node: 'chat_stand', dest: () => ({ x: INTERACT_CHAT_LL.x, z: INTERACT_CHAT_LL.z, yaw: INTERACT_CHAT_LL.yaw, pitch: 0, baseY: 0 }) };
-  if (type === 'watch_tv') return { node: 'sofa_stand', dest: () => { const p = RESIDENT_SPOTS.watch_tv.poseW; return { x: p.x, z: p.z + LL_TV_DZ, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }; } };
+  if (type === 'chat') return { node: (llSim.join && llSim.join.walkedToSeat) ? 'chat_ll_stand' : 'sofa_wait', dest: () => ({ x: INTERACT_CHAT_LL.x, z: INTERACT_CHAT_LL.z, yaw: INTERACT_CHAT_LL.yaw, pitch: 0, baseY: 0 }) };
+  if (type === 'watch_tv') return { node: (llSim.join && llSim.join.walkedToSeat) ? 'sofa_ll_stand' : 'sofa_wait', dest: () => { const p = RESIDENT_SPOTS.watch_tv.poseW; return { x: p.x, z: p.z + LL_TV_DZ, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }; } };
   const p = RESIDENT_SPOTS.eat.poseW;
-  return { node: 'dining_stand', dest: () => ({ x: p.x + LL_EAT_DX, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }) };
+  return { node: 'eat_ll_stand', dest: () => ({ x: p.x + LL_EAT_DX, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }) };
 }
 function llJoinEndSpot(type) {
-  if (type === 'chat') return { stand: { x: INTERACT_CHAT_LL.x, z: INTERACT_CHAT_LL.z, yaw: INTERACT_CHAT_LL.yaw }, node: 'chat_stand', offNode: true };
-  if (type === 'watch_tv') return { stand: RESIDENT_SPOTS.watch_tv.standW, node: RESIDENT_STAND_NODE.watch_tv, offNode: false };
-  return { stand: RESIDENT_SPOTS.eat.standW, node: RESIDENT_STAND_NODE.eat, offNode: false };
+  if (type === 'chat') { const n = RESIDENT_NODE_W.chat_ll_stand; return { stand: { x: n.x, z: n.z, yaw: INTERACT_CHAT_LL.yaw }, node: 'chat_ll_stand', offNode: false }; }
+  if (type === 'watch_tv') { const n = RESIDENT_NODE_W.sofa_ll_stand; return { stand: { x: n.x, z: n.z, yaw: RESIDENT_SPOTS.watch_tv.standW.yaw }, node: 'sofa_ll_stand', offNode: false }; }
+  const n = RESIDENT_NODE_W.eat_ll_stand;
+  return { stand: { x: n.x, z: n.z, yaw: 0 }, node: 'eat_ll_stand', offNode: false };
 }
 function llJoinBasePose(type, t) {
   if (type === 'chat') return poseChatBase(t + 1.4, 1);
@@ -12072,7 +12106,9 @@ function llJoinWalk() {
   if (!interact.active || !j || j.seq !== interact.seq) { llIdle(1.2); return; }
   const spec = llJoinSpec(j.type);
   j.phase = 'go';
-  llSetWalk(spec.node, { type: 'join', seq: j.seq });
+  // 去沙发东侧等候点时绕开 sofa_n 与 CC 的站位：CC 正在占用 / 经过这些点位，LL 走客厅东/南侧通道过去
+  const avoid = (!j.walkedToSeat && (j.type === 'chat' || j.type === 'watch_tv')) ? ['sofa_n', 'chat_stand'] : null;
+  llSetWalk(spec.node, { type: 'join', seq: j.seq }, avoid);
 }
 function llJoinStart() {
   const type = interact.type, seq = interact.seq;
@@ -12117,6 +12153,8 @@ function llJoinEnd() {
   interact._llG = null;
   llHideProps();
   if (llSim.state === 'join') {
+    // 一起看电视 / 一起聊天还在东侧等候点等 CC 到位时互动就结束了：直接留在原地歇一下，不用跨过对方滑过去
+    if (j && (j.type === 'watch_tv' || j.type === 'chat') && j.phase === 'wait') { llIdle(1.4); return; }
     const es = llJoinEndSpot(j.type);
     llSim.action = null;
     llLeaveTo(es.stand, es.node, null, true, es.offNode);
@@ -12136,6 +12174,14 @@ function llBeginJoinGlide(seq) {
 }
 function llJoinTick(dt) {
   const j = llSim.join; if (!j) { llIdle(); return poseIdle(llSim.clock + 1.3); }
+  if (j.phase === 'wait') {
+    // 一起看电视 / 一起聊天：先在沙发东侧等候点站好，等 CC 到位（坐下 / 站定）后再走向自己的位置
+    if (interact.active && sim.state === 'act' && sim.action === interact.action) {
+      j.walkedToSeat = true; j.phase = 'go2';
+      llSetWalk(llJoinSpec(j.type).node, { type: 'join', seq: j.seq });
+    }
+    return poseIdle(llSim.clock + 1.3);
+  }
   const dest = llJoinSpec(j.type).dest();
   if (j.phase === 'glide') {
     j.gt += dt; const k = smoothStep01(Math.min(1, j.gt / j.gdur));
@@ -12183,7 +12229,8 @@ function updateLL(now) {
   if (!interact.active && !llSim.join) {
     const ccZone = llActiveZone();
     const llZone = llSim.action ? LL_ZONE_OF[llSim.action] : null;
-    if (ccZone && llZone === ccZone) {
+    const llNodeZone = LL_NODE_ZONE[llSim.node] || null;
+    if (ccZone && (llZone === ccZone || (llSim.state === 'idle' && llNodeZone === ccZone))) {
       if (llSim.state === 'act' || (llSim.state === 'settle' && llSim.settle && llSim.settle.dir === 'down' && llSim.action)) {
         const sp = RESIDENT_SPOTS[llSim.action];
         if (sp) llLeaveTo(sp.standW, RESIDENT_STAND_NODE[llSim.action], null, false, false);
@@ -12195,8 +12242,31 @@ function updateLL(now) {
         }
         llSim.path = []; llSim.onEdge = null; llSim.goal = null;
         llIdle(0.6);
+      } else if (llSim.state === 'idle') {
+        // CC 正走进 LL 正站着的点位（如电话点 / 餐桌前 / 过道）：LL 立刻让开，别等 CC 站定贴在一起
+        llDecideNext();
       }
     }
+  }
+
+  // —— 避让（idle）：CC 正朝 LL 站着的地方 / 下一个路点走来，或已在 LL 身边坐下/站定，LL 赶紧走开，别堵在一起 ——
+  if (!interact.active && !llSim.join && llSim.state === 'idle') {
+    const cdx = llSim.x - sim.x, cdz = llSim.z - sim.z, cd = Math.hypot(cdx, cdz);
+    let needAway = false;
+    if (sim.state === 'walk') {
+      const wp = sim.path && sim.path[0];
+      const nearWp = !!wp && Math.hypot(llSim.x - wp.x, llSim.z - wp.z) < 0.85;
+      const toward = cd > 0.05 && ((cdx * Math.sin(sim.yaw) + cdz * Math.cos(sim.yaw)) / cd) > 0.5;
+      const spW = sim.action && RESIDENT_SPOTS[sim.action];
+      const nearDest = !!spW && Math.hypot(llSim.x - spW.poseW.x, llSim.z - spW.poseW.z) < 0.82;
+      needAway = nearWp || nearDest || (cd < 1.25 && toward);
+    } else if (sim.state === 'settle' || sim.state === 'act') {
+      const a = (sim.state === 'settle' && sim.settle && sim.settle.action) ? sim.settle.action : sim.action;
+      const sp = a && RESIDENT_SPOTS[a];
+      const nearSit = !!sp && Math.hypot(llSim.x - sp.poseW.x, llSim.z - sp.poseW.z) < 0.82;
+      needAway = cd < 0.78 || nearSit;
+    }
+    if (needAway) llDecideNext();
   }
 
   let poseOut = null;
@@ -12253,6 +12323,72 @@ function updateLL(now) {
 
   const shownAct = llSim.state === 'join' ? (interact.action || null) : llSim.action;
   _llInfo.x = llSim.x; _llInfo.z = llSim.z; _llInfo.yaw = llSim.yaw; _llInfo.action = shownAct; _llInfo.state = llSim.state;
+}
+
+/* —— 双人避让：走路时保持个人间距，迎面 / 绕行各自侧移，避免两人身体和手臂互相穿插 —— */
+const RES_PAIR_R = 0.56;        // 两人中心最小间距（米，约肩宽 + 手臂自然摆动的余量）
+const RES_PAIR_LOOK = 0.18;     // 提前量：进入 间距+0.18m 就开始侧移绕开
+function syncLLRoot() {
+  const rig = residentLL && residentLL.rig, root = rig && rig.root;
+  if (!root) return;
+  const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(llSim.pitch || 0));
+  root.position.set(llSim.x, llSim.baseY + lift + (root.userData.bob || 0) * CC_SCALE, llSim.z);
+  root.rotation.set(llSim.pitch || 0, llSim.yaw, 0);
+  _llInfo.x = llSim.x; _llInfo.z = llSim.z;
+}
+function separateResidents(dt) {
+  if (!llSim._init) return;
+  const ccWalk = sim.state === 'walk', llWalk = llSim.state === 'walk';
+  if (!ccWalk && !llWalk) return;          // 两人都不在走（坐着/站着/做动作）：由座位与站位间距保证，不推人
+  const R = RES_PAIR_R, LOOK = RES_PAIR_LOOK;
+  let dx = sim.x - llSim.x, dz = sim.z - llSim.z, d = Math.hypot(dx, dz);
+  if (d > R + LOOK) return;
+  // 连心单位向量 n：LL → CC
+  let nx, nz;
+  if (d > 1e-3) { nx = dx / d; nz = dz / d; }
+  else {
+    const y = ccWalk ? sim.yaw : llSim.yaw;
+    nx = -Math.sin(y); nz = -Math.cos(y); d = 0;      // 几乎重合时取个确定方向，避免除零
+  }
+  const cfx = Math.sin(sim.yaw), cfz = Math.cos(sim.yaw);
+  const lfx = Math.sin(llSim.yaw), lfz = Math.cos(llSim.yaw);
+  // 分离速率 = (v_cc - v_ll)·n：为负说明两人正在互相靠近
+  const cvx = (ccWalk ? cfx * RESIDENT_SPEED : 0) - (llWalk ? lfx * RESIDENT_SPEED * 0.94 : 0);
+  const cvz = (ccWalk ? cfz * RESIDENT_SPEED : 0) - (llWalk ? lfz * RESIDENT_SPEED * 0.94 : 0);
+  const closing = -(cvx * nx + cvz * nz);
+  const both = ccWalk && llWalk;
+  const sameDir = both && (cfx * lfx + cfz * lfz) > 0.35;
+  // ① 切向错身：迎面或接近时各自往自己右侧（对方明显偏右则往左）滑一步，像人自然侧身让过
+  if (!sameDir && (closing > -0.05 || d < R - 0.02)) {
+    const latStep = 0.85 * dt;
+    if (ccWalk) {
+      const rx = -cfz, rz = cfx;                                 // CC 面朝 (cfx,cfz) 时的右手侧
+      const side = (rx * (-nx) + rz * (-nz)) > 0.15 ? -1 : 1;    // LL 明显在 CC 右侧 → 往左侧绕
+      const w = both ? 0.42 : 1.0;
+      sim.x += rx * side * latStep * w; sim.z += rz * side * latStep * w;
+    }
+    if (llWalk) {
+      const rx = -lfz, rz = lfx;                                 // LL 的右手侧
+      const side = (rx * nx + rz * nz) > 0.15 ? -1 : 1;          // CC 明显在 LL 右侧 → 往左侧绕
+      const w = both ? 0.58 : 1.0;
+      llSim.x += rx * side * latStep * w; llSim.z += rz * side * latStep * w;
+    }
+  }
+  // ② 径向分离兜底：保持中心距 ≥ R（只在走的人承担位移，坐着/站定的人不动）
+  dx = sim.x - llSim.x; dz = sim.z - llSim.z; d = Math.hypot(dx, dz);
+  if (d < R) {
+    if (d < 1e-3) { const y = ccWalk ? sim.yaw : llSim.yaw; nx = -Math.sin(y); nz = -Math.cos(y); }
+    else { nx = dx / d; nz = dz / d; }
+    const push = R - d;
+    if (both) {
+      sim.x += nx * push * 0.42; sim.z += nz * push * 0.42;
+      llSim.x -= nx * push * 0.58; llSim.z -= nz * push * 0.58;
+    } else if (ccWalk) {
+      sim.x += nx * push; sim.z += nz * push;
+    } else {
+      llSim.x -= nx * push; llSim.z -= nz * push;
+    }
+  }
 }
 window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist; window.__llSim = llSim;
 
