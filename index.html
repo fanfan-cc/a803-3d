@@ -335,6 +335,7 @@
       <button data-simact="bath">洗澡</button>
       <button data-simact="toilet">上厕所</button>
       <button data-simact="read">看书</button>
+      <button data-simact="phone">玩手机</button>
     </div>
     <div class="rfoot">
       <span class="rswap"><span>自由活动</span><button class="sw on" id="rAutoBtn" role="switch" aria-checked="true" aria-label="自由活动开关"></button></span>
@@ -6602,13 +6603,18 @@ const RESIDENT_SPOTS = {
     label: '餐桌', stand: { x: 6390.5, y: 3900, yaw: 0 },                       // 同吃饭：北侧西边餐椅（拉椅→坐下→推回）
     pose: { x: 6390.5, y: 4114, yaw: 0, rootY: RESIDENT_CHAIR_ROOT },
   },
+  /* —— 日常动作：窝在沙发上玩手机 —— */
+  phone_sofa: {
+    label: '客厅沙发', stand: { x: 7002, y: 2615, yaw: -Math.PI / 2 },
+    pose: { x: 7225, y: 2615, yaw: -Math.PI / 2, rootY: RESIDENT_SOFA_ROOT },
+  },
 };
 const RESIDENT_STAND_NODE = {
   cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_stand',
   meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
   meal_table_eat: 'dining_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
   bath_shower: 'shower_stand', bath_wash: 'balcony_washer_stand', bath_hang: 'balcony_rack_stand', toilet: 'toilet_stand',
-  read_sofa: 'sofa_stand', read_chair: 'dining_stand',
+  read_sofa: 'sofa_stand', read_chair: 'dining_stand', phone_sofa: 'sofa_stand',
 };
 
 /* ---- 四个动作 ---- */
@@ -6637,6 +6643,9 @@ const RESIDENT_ACTIONS = {
   read:            { name: '看书',     dur: 0,    need: null,    thought: '找本书坐下看一会儿',             doing: '找书看中' },
   read_sofa:       { name: '沙发看书', dur: 16.0, need: 'fun',   thought: '窝到沙发上翻几页书',             doing: '在沙发上看书' },
   read_chair:      { name: '餐椅看书', dur: 16.0, need: 'fun',   thought: '坐到餐椅上看会儿书',             doing: '在餐椅上看书' },
+  /* —— 日常动作：窝在沙发上刷手机（屏幕发光、点按滑动、偶尔笑一下） —— */
+  phone:           { name: '玩手机',   dur: 0,    need: null,    thought: '坐下来刷会儿手机',               doing: '找手机中' },
+  phone_sofa:      { name: '玩手机',   dur: 15.0, need: 'fun',   thought: '窝到沙发上刷会儿手机',           doing: '在沙发上玩手机' },
 };
 /* 互动动作的随机时长与文案（在 updateResident 中用 interact.dur 覆盖默认 dur） */
 const INTERACT_DEFS = {
@@ -6850,6 +6859,37 @@ function buildResident(variant) {
   bookGroup.add(mesh(new THREE.BoxGeometry(0.024, 0.216, 0.020), M_bookSpine, 0, 0, -0.003));
   root.add(bookGroup);
 
+  // 智能手机（玩手机时握在右手，屏幕自发光；位置每帧跟随右手）
+  const phoneScreenTex = makeSimTex(144, 288, (g, w, h) => {
+    const bg = g.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#182640'); bg.addColorStop(0.55, '#213456'); bg.addColorStop(1, '#151b2c');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillRect(14, 11, 46, 6); g.fillRect(w - 44, 11, 30, 6);
+    const cg = g.createLinearGradient(12, 28, w - 12, 166);
+    cg.addColorStop(0, '#ff8a65'); cg.addColorStop(0.5, '#f06292'); cg.addColorStop(1, '#7e57c2');
+    g.fillStyle = cg; g.fillRect(12, 28, w - 24, 138);
+    g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.moveTo(60, 76); g.lineTo(60, 124); g.lineTo(96, 100); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(14, 178, 92, 7);
+    g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(14, 192, 64, 5);
+    for (let i = 0; i < 2; i++) {
+      const y = 210 + i * 28;
+      g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(12, y, w - 24, 22);
+      g.fillStyle = i ? '#4dd0e1' : '#ffd54f'; g.beginPath(); g.arc(26, y + 11, 7, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(40, y + 7, 66, 4); g.fillRect(40, y + 14, 44, 3);
+    }
+    g.fillStyle = 'rgba(255,255,255,0.16)'; g.fillRect(0, h - 26, w, 26);
+    for (let i = 0; i < 4; i++) { g.fillStyle = i === 1 ? '#ff80ab' : 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(22 + i * 33, h - 13, 4.5, 0, Math.PI * 2); g.fill(); }
+  });
+  const M_phoneBody = mat(0x1d2128, { r: 0.36, m: 0.55, ei: 0.08 });
+  const M_phoneFrame = mat(0x3c424c, { r: 0.40, m: 0.60, ei: 0.06 });
+  const M_phoneScreen = new THREE.MeshStandardMaterial({ map: phoneScreenTex, emissive: 0xffffff, emissiveMap: phoneScreenTex, emissiveIntensity: 1.20, roughness: 0.25, metalness: 0 });
+  const phoneGroup = new THREE.Group(); phoneGroup.name = 'phone'; phoneGroup.visible = false;
+  phoneGroup.rotation.order = 'YXZ';
+  phoneGroup.add(mesh(new THREE.BoxGeometry(0.074, 0.150, 0.008), M_phoneBody, 0, 0, 0));
+  phoneGroup.add(mesh(new THREE.BoxGeometry(0.078, 0.154, 0.003), M_phoneFrame, 0, 0, -0.0048));
+  const phoneScr = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.138), M_phoneScreen); phoneScr.position.set(0, 0, 0.0043); phoneGroup.add(phoneScr);
+  root.add(phoneGroup);
+
   // 平底锅 + 蒸汽（放灶台上，只烧饭做菜时显示）
   const M_pan = mat(0x2c2e31, { r: 0.5, m: 0.35, ei: 0.10 });
   const pan = new THREE.Group();
@@ -6884,7 +6924,7 @@ function buildResident(variant) {
     const m = new THREE.SpriteMaterial({ map: zzzTex, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
     const sp = new THREE.Sprite(m); sp.visible = false; sp.renderOrder = 1100; scene.add(sp); zzz.push(sp);
   }
-  const props = { bowl: bowlGroup, spoon: spoonGroup, pan, steam, zzz, book: bookGroup };
+  const props = { bowl: bowlGroup, spoon: spoonGroup, pan, steam, zzz, book: bookGroup, phone: phoneGroup };
 
   /* ================= 姿态 → 骨骼 ================= */
   const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qD = new THREE.Quaternion(), _qE = new THREE.Quaternion();
@@ -8502,6 +8542,32 @@ function poseReadBook(t, sofa) {
 function poseReadSofa(t) { return poseReadBook(t, true); }
 function poseReadChair(t) { return poseReadBook(t, false); }
 
+/* —— 日常动作姿态：窝在沙发上单手举手机、另一只手点屏/滑动，偶尔笑一下 —— */
+function posePhone(t) {
+  const br = Math.sin(t * 1.5), nod = Math.sin(t * 0.85);
+  const swipe = mealKf(t, [[4.6, 0], [5.0, 1], [5.8, 1], [6.3, 0]]) + mealKf(t, [[10.4, 0], [10.8, 1], [11.6, 1], [12.1, 0]]);
+  const laugh = mealKf(t, [[7.4, 0], [7.8, 1], [8.6, 1], [9.1, 0]]) + mealKf(t, [[12.6, 0], [12.9, 1], [13.6, 1], [14.0, 0]]);
+  const tap = Math.pow(Math.max(0, Math.sin(t * 6.6)), 2) * (1 - Math.min(1, swipe));
+  return Object.assign({}, RESIDENT_ZERO, {
+    relFrame: true,
+    hipL: -1.48, hipR: -1.40, hipLz: 0.07, hipRz: -0.03, kneeL: 1.42, kneeR: 1.50,
+    spineX: -0.03 + 0.012 * br + 0.025 * laugh,        // 放松地靠在沙发上，笑的时候微微前颤
+    spineY: 0.025 * Math.sin(t * 0.6) + 0.03 * swipe,
+    spineZ: 0.010 * br,
+    headX: 0.38 + 0.025 * nod - 0.05 * laugh,           // 低头看手机
+    headY: 0.06 * Math.sin(t * 0.5) + 0.06 * swipe,
+    headZ: 0.03 * Math.sin(t * 0.7) + 0.03 * laugh,
+    armRx: -0.60 + 0.025 * br - 0.02 * laugh,           // 右手举着手机（负=前抬，armRz 正=内收）
+    armRz: 1.02 + 0.03 * swipe,
+    elbowR: -1.34 - 0.02 * br - 0.05 * swipe,           // 滑动时手机略抬高
+    armLx: -0.48 - 0.03 * tap - 0.03 * swipe,           // 左手伸到屏幕前点按/向右滑
+    armLz: -1.42 - 0.03 * tap - 0.14 * swipe,
+    elbowL: -1.22 - 0.05 * tap + 0.06 * swipe,
+    bob: 0.0025 * br + 0.006 * Math.abs(Math.sin(t * 2.6)) * laugh,
+    eye: 1,
+  });
+}
+
 /* —— 动捕版动作：cook / eat / watch_tv 全身（或上半身）由 CMU 真人动捕驱动；sleep 仍为程序化姿态 —— */
 const MOCAP_EAT_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.50, hipR: -1.50, hipLz: 0.06, hipRz: -0.06, kneeL: 1.50, kneeR: 1.50 });
 const MOCAP_TV_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.48, hipR: -1.40, hipLz: 0.07, hipRz: -0.03, kneeL: 1.42, kneeR: 1.50, armLx: -0.22, armLz: -0.26, elbowL: -0.62, armRx: -0.22, armRz: 0.26, elbowR: -0.62 });
@@ -8513,6 +8579,7 @@ function poseForAction(id, t) {
   if (id === 'toilet') return poseToilet(t);
   if (id === 'read_sofa') return poseReadSofa(t);
   if (id === 'read_chair') return poseReadChair(t);
+  if (id === 'phone_sofa') return posePhone(t);
   if (id === 'meal_fridge') return poseMealFridge(t);
   if (id === 'meal_oven') return poseMealOven(t);
   if (id === 'meal_stove') return { mocap: 'cook', t: t * 1.08, base: RESIDENT_ZERO, bob: 0 };
@@ -8565,10 +8632,11 @@ function showResidentProps(id) {
   P.spoon.visible = id === 'eat';
   P.pan.visible = (id === 'cook' || id === 'meal_stove' || id === 'meal_take');
   P.book.visible = (id === 'read_sofa' || id === 'read_chair');
+  P.phone.visible = (id === 'phone_sofa');
 }
 function hideResidentProps() {
   const P = resident.props;
-  P.bowl.visible = false; P.spoon.visible = false; P.pan.visible = false; P.book.visible = false;
+  P.bowl.visible = false; P.spoon.visible = false; P.pan.visible = false; P.book.visible = false; P.phone.visible = false;
   for (const s of P.steam) s.visible = false;
   for (const s of P.zzz) s.visible = false;
 }
@@ -8585,6 +8653,21 @@ function placeReadBook(R, t, visible) {
   R.rig.root.worldToLocal(_bkL);
   bk.position.copy(_bkL);
   bk.rotation.set(-0.42, Math.PI, 0.045 * Math.sin(t * 0.9));
+}
+/* 手机每帧放在右手里：屏幕朝向自己并略上仰，随手腕轻微晃动 */
+const _phV = new THREE.Vector3();
+const PHONE_OFF = { x: 0.045, y: 0.040, z: 0.012 };
+const PHONE_ROT = { x: -0.36, y: Math.PI, z: -0.10 };
+function placePhone(R, t, visible) {
+  const ph = R.props && R.props.phone; if (!ph) return;
+  ph.visible = !!visible;
+  if (!visible || !R.rig.ready) return;
+  const B = R.rig.bones; if (!B.RightHand) return;
+  R.rig.root.updateMatrixWorld(true);
+  B.RightHand.getWorldPosition(_phV);
+  R.rig.root.worldToLocal(_phV);
+  ph.position.set(_phV.x + PHONE_OFF.x, _phV.y + PHONE_OFF.y, _phV.z + PHONE_OFF.z);
+  ph.rotation.set(PHONE_ROT.x, PHONE_ROT.y, PHONE_ROT.z + 0.025 * Math.sin(t * 1.4));
 }
 
 /* ---------- 路径：图上的 BFS ---------- */
@@ -9501,6 +9584,7 @@ function startAction(id, fromChain) {
   if (id === 'meal') { startMealChain(); return; }
   if (id === 'bath') { startBathChain(); return; }
   if (id === 'read') { startReadAction(); return; }
+  if (id === 'phone') { startAction('phone_sofa'); return; }
   const act = RESIDENT_ACTIONS[id]; if (!act) return;
   if (!fromChain) { sim.chain = null; resetMeal(); resetDailyFx(false); }
   if (sim.state === 'walk' && sim.onEdge) {
@@ -9717,6 +9801,7 @@ function finishAction() {
   else if (id === 'bath_hang') addMoodlet('laundry', { emoji: '👚', label: '衣服晾好啦，香喷喷', weight: 2, emotion: 'happy', dur: 70 });
   else if (id === 'toilet') addMoodlet('toilet', { emoji: '😌', label: '上完厕所一身轻松', weight: 1, emotion: 'relaxed', dur: 40 });
   else if (id === 'read_sofa' || id === 'read_chair') addMoodlet('read', { emoji: '📖', label: '安静看了会儿书', weight: 2, emotion: 'relaxed', dur: 65 });
+  else if (id === 'phone_sofa') addMoodlet('phone', { emoji: '📱', label: '刷手机放松一下', weight: 2, emotion: 'happy', dur: 55 });
   // —— 动作链：还有下一步就接着走 ——
   if (sim.chain && sim.chain.length) {
     if (id === 'meal_stove') meal.panDirty = true;
@@ -9745,6 +9830,13 @@ function finishAction() {
     beginSettleUp(() => {
       if (sim.auto) decideNext();
       else { sim.thought = '书看完啦，等你安排'; }
+    });
+    return;
+  }
+  if (id === 'phone_sofa') {
+    beginSettleUp(() => {
+      if (sim.auto) decideNext();
+      else { sim.thought = '手机刷完啦，等你安排'; }
     });
     return;
   }
@@ -9777,15 +9869,16 @@ function decideNext() {
     interact.actsSince++;
     if (tryStartInteraction()) return;
   }
-  // 偶发的日常动作：按随机冷却 + 概率去洗澡（连带洗衣服、晾衣服）、上厕所，或坐下来看书
+  // 偶发的日常动作：按随机冷却 + 概率去洗澡（连带洗衣服、晾衣服）、上厕所、看书，或窝在沙发上玩手机
   if (sim.auto) {
     const now = performance.now();
     if (now >= daily.autoReadyAt && Math.random() < 0.20) {
       daily.autoReadyAt = now + 55000 + Math.random() * 40000;
       const dr = Math.random();
-      if (dr < 0.40) startBathChain();
-      else if (dr < 0.62) startAction('toilet');
-      else startReadAction();
+      if (dr < 0.36) startBathChain();
+      else if (dr < 0.54) startAction('toilet');
+      else if (dr < 0.74) startReadAction();
+      else startAction('phone_sofa');
       return;
     }
   }
@@ -9885,6 +9978,8 @@ function updateResidentFx(now) {
   }
   const reading = (sim.state === 'act' && (sim.action === 'read_sofa' || sim.action === 'read_chair'));
   placeReadBook(resident, t, reading);
+  const phoning = (sim.state === 'act' && sim.action === 'phone_sofa');
+  placePhone(resident, t, phoning);
   updateMealFx(now);
   updateDailyFx(now);
 }
@@ -9896,6 +9991,7 @@ function syncResidentUI() {
   if (rawAct && rawAct.indexOf('meal_') === 0) actId = 'meal';
   else if (rawAct && rawAct.indexOf('bath_') === 0) actId = 'bath';
   else if (rawAct && rawAct.indexOf('read_') === 0) actId = 'read';
+  else if (rawAct === 'phone_sofa') actId = 'phone';
   const mood = getMoodState();
   const moodSig = [mood.id, mood.score, mood.chips.map(c => c.id + ':' + c.label).join(','), mood.extra].join(':');
   const sig = [sim.state, rawAct, sim.thought, sim.auto ? 1 : 0, sim.needs.energy, sim.needs.hunger, sim.needs.fun, sim.settle ? sim.settle.dir : '', moodSig].join('|');
@@ -10418,7 +10514,7 @@ function updateLL(now) {
     } else if (act === 'eat' || (act === 'meal_table_eat' && target.state !== 'walk')) { ox = LL_EAT_DX; oz = 0; }
     else if (act === 'sleep') { ox = 0; oz = LL_SLEEP_DZ; }
     else if (act === 'watch_tv') { ox = 0; oz = LL_TV_DZ; }
-    else if (act === 'read_sofa') { ox = 0; oz = LL_TV_DZ; }   // 沙发看书时也并排窝在沙发上（自己捧一本）
+    else if (act === 'read_sofa' || act === 'phone_sofa') { ox = 0; oz = LL_TV_DZ; }   // 沙发看书/玩手机时也并排窝在沙发上（各看各的）
     else if (act === 'cook' || act.indexOf('meal_') === 0) {
       const lx = -0.52, lz = 0.0;
       ox = lx * Math.cos(target.yaw) + lz * Math.sin(target.yaw);
@@ -10465,6 +10561,7 @@ function updateLL(now) {
   const hideSpoon = interAct && interact.type === 'eat' && !!interact._llG;
   R.props.bowl.visible = showEat; R.props.spoon.visible = showEat && !hideSpoon;
   placeReadBook(R, now * 0.001, !holdSpot && target.state === 'act' && act === 'read_sofa');
+  placePhone(R, now * 0.001, !holdSpot && target.state === 'act' && act === 'phone_sofa');
   _llInfo.x = outX; _llInfo.z = outZ; _llInfo.yaw = outYaw; _llInfo.action = act; _llInfo.state = target.state;
 }
 window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist;
