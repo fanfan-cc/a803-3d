@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/Gb8v2HNvbg" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/Ggh62HKdX7" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -99,10 +99,15 @@ jobs:
           grep -q "_sculpted" /tmp/new_index.html
           grep -q "_refined" /tmp/new_index.html
           grep -q "THUMB_RELAX" /tmp/new_index.html
+          grep -q "LL_ACTIVITIES" /tmp/new_index.html
+          grep -q "llDecideNext" /tmp/new_index.html
+          grep -q "llJoinStart" /tmp/new_index.html
+          grep -q "llJoinEnd" /tmp/new_index.html
+          grep -q "llJoinTick" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: refined wake-up stretch pose, only on waking up"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: independent LL daily life, occasional together interactions"; git push; fi
