@@ -1,3 +1,4 @@
+# sync single-file miaomiao app from CDN to GitHub Pages (gesture fix)
 name: sync-miaomiao
 
 on:
