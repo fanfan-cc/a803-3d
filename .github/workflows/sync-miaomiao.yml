@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/yI4XeQfuAp" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/Puwg6sVEA5" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -136,6 +136,12 @@ jobs:
           grep -q "separateResidents" /tmp/new_index.html
           grep -q "syncLLRoot" /tmp/new_index.html
           grep -q "RES_PAIR_R" /tmp/new_index.html
+          grep -q "RES_PAIR_PASS" /tmp/new_index.html
+          grep -q "RES_PAIR_SIDE_ACTS" /tmp/new_index.html
+          grep -q "advanceWalkerSolid" /tmp/new_index.html
+          grep -q "walkerPairRadius" /tmp/new_index.html
+          grep -q "ccStandingSolid" /tmp/new_index.html
+          grep -q "llStandingSolid" /tmp/new_index.html
           grep -q "sofa_wait" /tmp/new_index.html
           grep -q "sofa_cc_stand" /tmp/new_index.html
           grep -q "sofa_ll_stand" /tmp/new_index.html
@@ -155,4 +161,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: natural hanging arms for daily UBC poses"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: solid body blocking when residents pass each other"; git push; fi
