@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/XNTRVMkdXD" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/mbAVBziO2K" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -170,10 +170,17 @@ jobs:
           grep -q "makeTableCucumber" /tmp/new_index.html
           grep -q "tableDishes" /tmp/new_index.html
           grep -q "mealProps.table" /tmp/new_index.html
+          grep -q "BATH_NAKED_T0" /tmp/new_index.html
+          grep -q "BATH_NAKED_T1" /tmp/new_index.html
+          grep -q "clothExtra" /tmp/new_index.html
+          grep -q "markCloth" /tmp/new_index.html
+          grep -q "setBathNaked" /tmp/new_index.html
+          grep -q "updateBathAttire" /tmp/new_index.html
+          grep -q "bathNaked" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: home-style dishes on dining table when eating" && git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: undress during shower, dress again after" && git push; fi
