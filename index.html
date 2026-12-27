@@ -6354,7 +6354,15 @@ function setDiningChairSlide(v) {
   dc.group.position.z = dc.baseZ - Math.cos(dc.ry || 0) * s;
 }
 const RESIDENT_SOFA_ROOT  = RESIDENT_SOFA_Y  - (0.775 + CC_HEEL_LIFT) * CC_SCALE;  // 坐沙发（随缩放重算）
-const RESIDENT_SPEED   = 1.35 * CC_SCALE;   // 走路速度 m/s（按腿长等比缩小，步幅不飘）
+/* ---- 人物节奏：整体放慢一点、转身要柔和（不要瞬间闪转） ---- */
+const RES_SPEED_SCALE  = 0.82;              // 走路速度放慢到原来的约 82%（步频同步放慢）
+const RESIDENT_SPEED   = 1.35 * CC_SCALE * RES_SPEED_SCALE;   // 走路速度 m/s（按腿长等比缩小，步幅不飘）
+const RES_TURN_RATE    = 3.1;               // 行走/转身最大角速度 rad/s（原来 9，约 180° 要 1 秒）
+const RES_TURN_GATE    = 0.42;              // 朝向偏差超过约 24° 时先原地柔和转身，再迈步（不横滑）
+const RES_TURN_SLOW    = 0.22;              // 原地转身时步态时间放慢比例
+const RES_ACT_TEMPO    = 0.82;              // 动作播放速度系数（动作整体放慢约 22%）
+const RES_VIS_YAW_W    = 4.2;               // 显示朝向的柔和弹簧频率（临界阻尼，起停都缓）
+const RES_VIS_YAW_MAX  = 2.6;               // 显示朝向最大角速度 rad/s
 
 /* ---- 场景锚点表（平面图 pt）：挪家具时只改这里 ---- */
 const RESIDENT_SPOTS = {
@@ -6651,6 +6659,22 @@ function approachAngle(cur, tgt, maxStep) {
   if (Math.abs(d) <= maxStep) return tgt;
   return cur + Math.sign(d) * maxStep;
 }
+function angleDelta(from, to) {
+  return ((to - from + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+}
+/* 显示朝向的柔和跟随：不管逻辑朝向怎么变（坐下/起身/互动切换/站点对齐），
+   身体实际转过去都用临界阻尼弹簧慢慢转，不会一下子闪过去 */
+function visYawUpdate(W, dt) {
+  if (W._visYaw == null) { W._visYaw = W.yaw; W._visYawV = 0; return; }
+  const d = angleDelta(W._visYaw, W.yaw);
+  const w = RES_VIS_YAW_W;
+  let v = (W._visYawV || 0) + (w * w * d - 2 * w * (W._visYawV || 0)) * dt;
+  v = Math.max(-RES_VIS_YAW_MAX, Math.min(RES_VIS_YAW_MAX, v));
+  if (Math.abs(d) < 0.006 && Math.abs(v) < 0.05) { W._visYaw = W.yaw; W._visYawV = 0; return; }
+  W._visYaw = ((W._visYaw + v * dt + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  W._visYawV = v;
+}
+function visYawOf(W) { return W._visYaw == null ? W.yaw : W._visYaw; }
 
 /* ---------- 小人 CC：CC0 写实人形（Grab3D Woman Base Mesh 绑定版，24 根人形骨骼）
    + 程序化灰棕 bob 短发 / 粉色尖头高跟 / 闭眼眼皮 / 道具。
@@ -10664,7 +10688,7 @@ function updateDailyFx(now) {
   const inAct = st === 'act', dirUp = st === 'settle' && sim.settle && sim.settle.dir === 'up';
   const t = sim.t || 0;
   const carryB = () => {
-    const yaw = sim.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
+    const yaw = visYawOf(sim), fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
     return { x: sim.x + fx * 0.12 + lx * 0.16, y: (sim.baseY || 0) + 0.52, z: sim.z + fz * 0.12 + lz * 0.16 };
   };
   const setBasketLerp = (a, b, k, rot) => {
@@ -11030,7 +11054,7 @@ function beginSettleDown(id) {
     // 做饭链里端盘子那一步：左手扶椅背、右手端盘，坐下后开吃（看书则坐定后捧书），完事起身推回餐椅
     const C = eatChoreo();
     const isMeal = id === 'meal_table_eat';
-    const pullDur = 0.92, walkDur = polyPathDur(C.pathBack, 1.02), sitDur = 0.58, scootDur = 0.30;
+    const pullDur = 1.05, walkDur = polyPathDur(C.pathBack, 0.82), sitDur = 0.76, scootDur = 0.38;
     sim.settle = {
       multi: true, dir: 'down', action: id, next: null,
       dur: pullDur + walkDur + sitDur + scootDur,
@@ -11053,10 +11077,10 @@ function beginSettleDown(id) {
     const sit = sleepSitKey(id);
     const lie0 = id === 'second_nap' ? poseNapSecond(0) : poseSleep(0);
     sim.settle = {
-      multi: true, dir: 'down', action: id, next: null, dur: 0.50 + 0.78,
+      multi: true, dir: 'down', action: id, next: null, dur: 0.72 + 1.00,
       stages: [
-        { dur: 0.50, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: 0, baseY: 0 }, to: sit, p0: RESIDENT_ZERO, p1: poseSitEdge(0) },
-        { dur: 0.78, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: lie0 },
+        { dur: 0.72, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: 0, baseY: 0 }, to: sit, p0: RESIDENT_ZERO, p1: poseSitEdge(0) },
+        { dur: 1.00, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: lie0 },
       ],
     };
     sim.thought = RESIDENT_ACTIONS[id].thought;
@@ -11081,7 +11105,7 @@ function beginSettleDown(id) {
     return;
   }
   sim.settle = {
-    dir: 'down', dur: 0.55, action: id, next: null, snap: captureSnap(),
+    dir: 'down', dur: 0.90, action: id, next: null, snap: captureSnap(),
     from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: 0, baseY: 0 },
     to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY },
   };
@@ -11096,7 +11120,7 @@ function beginSettleUp(next) {
     // 吃完 / 看完书：① 连人带椅滑出 → ② 起身站到椅前 → ③ 绕回椅后 → ④ 把椅子推回桌边（顺势站回原位）
     const C = eatChoreo();
     const isMeal = id === 'meal_table_eat';
-    const scootDur = 0.30, standDur = 0.58, walkDur = polyPathDur(C.pathFront, 1.02), pushDur = 0.92;
+    const scootDur = 0.38, standDur = 0.76, walkDur = polyPathDur(C.pathFront, 0.82), pushDur = 1.05;
     sim.settle = {
       multi: true, dir: 'up', action: id, next: next || null, endT,
       dur: scootDur + standDur + walkDur + pushDur,
@@ -11120,10 +11144,10 @@ function beginSettleUp(next) {
       const p0nap = poseNapSecond(endT || 0);
       sim.thought = '小憩一会儿，精神多了';
       sim.settle = {
-        multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.50 + 0.48,
+        multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.70 + 0.72,
         stages: [
-          { dur: 0.50, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, baseY: sim.baseY }, to: sit, p0: p0nap, p1: poseSitEdge(0) },
-          { dur: 0.48, from: sit, to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 }, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
+          { dur: 0.70, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, baseY: sim.baseY }, to: sit, p0: p0nap, p1: poseSitEdge(0) },
+          { dur: 0.72, from: sit, to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 }, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
         ],
       };
       return;
@@ -11131,10 +11155,10 @@ function beginSettleUp(next) {
     const STRETCH_DUR = 3.15;
     sim.thought = '睡醒啦，先伸个懒腰';
     sim.settle = {
-      multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.55 + 0.52 + STRETCH_DUR,
+      multi: true, dir: 'up', action: id, next: next || null, endT, dur: 0.75 + 0.80 + STRETCH_DUR,
       stages: [
-        { dur: 0.55, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, baseY: sim.baseY }, to: sit, p0: poseSleep(endT || 0), p1: poseSitEdge(0) },
-        { dur: 0.52, from: sit, to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 }, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
+        { dur: 0.75, from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, baseY: sim.baseY }, to: sit, p0: poseSleep(endT || 0), p1: poseSitEdge(0) },
+        { dur: 0.80, from: sit, to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 }, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
         { dur: STRETCH_DUR, blendIn: 0.14, from: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 }, to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 },
           poseFn: (lt) => poseStretch(lt, STRETCH_DUR) },
       ],
@@ -11159,7 +11183,7 @@ function beginSettleUp(next) {
     return;
   }
   sim.settle = {
-    dir: 'up', dur: 0.42, action: id, next: next || null, endT, snap: captureSnap(),
+    dir: 'up', dur: 0.85, action: id, next: next || null, endT, snap: captureSnap(),
     from: { x: sim.x, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, baseY: sim.baseY },
     to: { x: a.x, z: a.z, yaw: a.yaw, pitch: 0, baseY: 0 },
   };
@@ -11336,7 +11360,7 @@ function stopSim() {
 
 function walkStep(dt) {
   const wantAll = RESIDENT_SPEED * dt;
-  let remain = wantAll, movedAll = 0, guard = 0;
+  let remain = wantAll, movedAll = 0, guard = 0, turning = false;
   while (remain > 1e-5 && sim.path.length && guard++ < 8) {
     const tgt = sim.path[0];
     const dx = tgt.x - sim.x, dz = tgt.z - sim.z, d = Math.hypot(dx, dz);
@@ -11345,7 +11369,16 @@ function walkStep(dt) {
       sim.onEdge = sim.path.length ? { a: tgt.node, b: sim.path[0].node } : null;
       continue;
     }
-    if (d > 0.001) sim.yaw = approachAngle(sim.yaw, Math.atan2(dx, dz), 9.0 * dt);
+    if (d > 0.001) {
+      const wantYaw = Math.atan2(dx, dz);
+      const dyaw = Math.abs(angleDelta(sim.yaw, wantYaw));
+      if (dyaw > RES_TURN_GATE) {
+        // 大角度转向：先原地慢慢转过去再迈步，不瞬间扭头、也不横着滑
+        sim.yaw = approachAngle(sim.yaw, wantYaw, RES_TURN_RATE * dt);
+        turning = true; break;
+      }
+      if (dyaw > 0.004) sim.yaw = approachAngle(sim.yaw, wantYaw, RES_TURN_RATE * dt);
+    }
     const r = advanceWalkerSolid(sim, false, tgt, Math.min(remain, d), dt);
     movedAll += r.moved; remain -= r.moved;
     if (r.skip) {
@@ -11359,7 +11392,7 @@ function walkStep(dt) {
     }
     if (r.blocked || r.moved < 1e-5) break;      // 被对方实体挡住 / 绕行时本帧只走这一步
   }
-  sim.t += dt * Math.max(0.12, Math.min(1, movedAll / Math.max(1e-5, wantAll)));
+  sim.t += dt * RES_SPEED_SCALE * (turning ? RES_TURN_SLOW : Math.max(0.12, Math.min(1, movedAll / Math.max(1e-5, wantAll))));
   if (!sim.path.length) {
     sim.onEdge = null; sim.offNode = false;
     beginSettleDown(sim.action);
@@ -11370,7 +11403,7 @@ function syncResidentTransform() {
   const root = resident.rig.root;
   const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(sim.pitch || 0));   // 站立/坐着穿高跟垫高（随缩放）；躺下不垫
   root.position.set(sim.x, sim.baseY + lift + (root.userData.bob || 0) * CC_SCALE, sim.z);
-  root.rotation.set(sim.pitch, sim.yaw, 0);
+  root.rotation.set(sim.pitch, visYawOf(sim), 0);
 }
 
 function updateResidentFx(now) {
@@ -11766,11 +11799,12 @@ let _resLast = 0;
 function updateResident(now) {
   if (!_resLast) _resLast = now;
   const dt = Math.min(0.05, Math.max(0.001, (now - _resLast) / 1000)); _resLast = now;
+  visYawUpdate(sim, dt);
   updateBedThrowPress(dt);
   tickMoodlets(dt);
   if (interact.active && sim.action === interact.action) sim.thought = interact.thought;
   if (sim.state === 'idle') {
-    sim.t += dt;
+    sim.t += dt * RES_ACT_TEMPO;
     applyResidentPose(poseIdle(sim.t));
   } else if (sim.state === 'walk') {
     walkStep(dt);
@@ -11867,10 +11901,10 @@ function updateResident(now) {
       }
     }
   } else if (sim.state === 'act') {
-    sim.t += dt;
+    sim.t += dt * RES_ACT_TEMPO;
     const inInter = interact.active && sim.action === interact.action;
     if (inInter) {
-      interact.clock += dt;
+      interact.clock += dt * RES_ACT_TEMPO;
       applyResidentPose(interactPose('cc', sim.action, sim.t));
       if (sim.action === 'eat' && resident.props.spoon) resident.props.spoon.visible = !interact._ccG;
     } else {
@@ -12001,7 +12035,7 @@ function llSetWalk(nodeName, goal, avoidNodes) {
 }
 function llWalkStep(dt) {
   const wantAll = RESIDENT_SPEED * 0.94 * dt;
-  let remain = wantAll, movedAll = 0, guard = 0;
+  let remain = wantAll, movedAll = 0, guard = 0, turning = false;
   while (remain > 1e-5 && llSim.path.length && guard++ < 8) {
     const tgt = llSim.path[0];
     const dx = tgt.x - llSim.x, dz = tgt.z - llSim.z, d = Math.hypot(dx, dz);
@@ -12010,7 +12044,15 @@ function llWalkStep(dt) {
       llSim.onEdge = llSim.path.length ? { a: llSim.node, b: llSim.path[0].node } : null;
       continue;
     }
-    if (d > 0.001) llSim.yaw = approachAngle(llSim.yaw, Math.atan2(dx, dz), 9.0 * dt);
+    if (d > 0.001) {
+      const wantYaw = Math.atan2(dx, dz);
+      const dyaw = Math.abs(angleDelta(llSim.yaw, wantYaw));
+      if (dyaw > RES_TURN_GATE) {
+        llSim.yaw = approachAngle(llSim.yaw, wantYaw, RES_TURN_RATE * dt);
+        turning = true; break;
+      }
+      if (dyaw > 0.004) llSim.yaw = approachAngle(llSim.yaw, wantYaw, RES_TURN_RATE * dt);
+    }
     const r = advanceWalkerSolid(llSim, true, tgt, Math.min(remain, d), dt);
     movedAll += r.moved; remain -= r.moved;
     if (r.skip) {
@@ -12024,7 +12066,7 @@ function llWalkStep(dt) {
     }
     if (r.blocked || r.yielded || r.moved < 1e-5) break;
   }
-  llSim.t += dt * Math.max(0.10, Math.min(1, movedAll / Math.max(1e-5, wantAll)));
+  llSim.t += dt * RES_SPEED_SCALE * (turning ? RES_TURN_SLOW : Math.max(0.10, Math.min(1, movedAll / Math.max(1e-5, wantAll))));
   if (!llSim.path.length) { llSim.onEdge = null; llSim.offNode = false; llWalkArrive(); }
 }
 function llWalkArrive() {
@@ -12053,12 +12095,12 @@ function llBeginSettleDown(action) {
   if (isBedRestAct(action)) {
     const sit = sleepSitKey(action);
     const liePose = action === 'second_nap' ? poseNapSecond(0) : poseSleep(0);
-    llSim.settle = { multi: true, dir: 'down', action, t: 0, dur: 0.50 + 0.78, stages: [
-      { dur: 0.50, blendIn: 0.14, from: llCurKey(), to: sit, p0: RESIDENT_ZERO, p1: poseSitEdge(0) },
-      { dur: 0.78, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: liePose },
+    llSim.settle = { multi: true, dir: 'down', action, t: 0, dur: 0.72 + 1.00, stages: [
+      { dur: 0.72, blendIn: 0.14, from: llCurKey(), to: sit, p0: RESIDENT_ZERO, p1: poseSitEdge(0) },
+      { dur: 1.00, from: sit, to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY }, p0: poseSitEdge(0), p1: liePose },
     ] };
   } else {
-    llSim.settle = { multi: false, dir: 'down', action, t: 0, dur: 0.62,
+    llSim.settle = { multi: false, dir: 'down', action, t: 0, dur: 0.95,
       from: llCurKey(), to: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, baseY: p.rootY },
       snap: captureSnapOn(residentLL.rig) };
   }
@@ -12073,13 +12115,13 @@ function llLeaveTo(stand, node, next, forceSimple, offNodeFlag) {
   if (sleepLike) {
     const sit = sleepSitKey(curAct);
     const liePose = curAct === 'second_nap' ? poseNapSecond(0) : poseSleep(0);
-    llSim.settle = { multi: true, dir: 'up', action: curAct, next: next || null, node: node || null, offNode: !!offNodeFlag, t: 0, dur: 0.60 + 0.50, stages: [
-      { dur: 0.60, from, to: sit, p0: liePose, p1: poseSitEdge(0) },
-      { dur: 0.50, from: sit, to, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
+    llSim.settle = { multi: true, dir: 'up', action: curAct, next: next || null, node: node || null, offNode: !!offNodeFlag, t: 0, dur: 0.78 + 0.72, stages: [
+      { dur: 0.78, from, to: sit, p0: liePose, p1: poseSitEdge(0) },
+      { dur: 0.72, from: sit, to, p0: poseSitEdge(0), p1: RESIDENT_ZERO },
     ] };
   } else {
     llSim.settle = { multi: false, dir: 'up', action: curAct, next: next || null, node: node || null, offNode: !!offNodeFlag, t: 0,
-      dur: (Math.abs(from.pitch || 0) > 0.4 || from.baseY > 0.1) ? 0.78 : 0.48,
+      dur: (Math.abs(from.pitch || 0) > 0.4 || from.baseY > 0.1) ? 1.05 : 0.82,
       from, to, snap: captureSnapOn(residentLL.rig) };
   }
   llSim.state = 'settle'; llSim.t = 0;
@@ -12224,7 +12266,7 @@ function llJoinEnd() {
 function llBeginJoinGlide(seq) {
   const j = llSim.join; if (!j || j.seq !== seq) { llIdle(); return; }
   const spec = llJoinSpec(j.type); const dest = spec.dest();
-  j.phase = 'glide'; j.gt = 0; j.gdur = j.type === 'eat' ? 0.85 : (j.type === 'watch_tv' ? 0.60 : 0.42);
+  j.phase = 'glide'; j.gt = 0; j.gdur = j.type === 'eat' ? 1.15 : (j.type === 'watch_tv' ? 1.05 : 0.95);
   j.from = llCurKey(); j.to = dest; j.snap = captureSnapOn(residentLL.rig);
   llSim.state = 'join'; llSim.action = interact.action; llSim.t = 0;
   llHideProps();
@@ -12269,11 +12311,13 @@ function updateLL(now) {
     llSim._init = true; llSim.lastNow = now; _llNowLast = now;
     const n = RESIDENT_NODE_W.sofa_n;
     llSim.node = 'sofa_n'; llSim.x = n.x; llSim.z = n.z; llSim.yaw = -Math.PI / 2; llSim.pitch = 0; llSim.baseY = 0;
+    llSim._visYaw = llSim.yaw; llSim._visYawV = 0;
     llSim.state = 'idle'; llSim.action = null; llSim.t = 0; llSim.idleWait = 1.5 + Math.random() * 1.5;
     llSim.clock = 0;
   }
   let dt = (now - llSim.lastNow) / 1000; if (!(dt > 0)) dt = 0.016; dt = Math.min(0.05, dt);
-  llSim.lastNow = now; llSim.clock += dt;
+  llSim.lastNow = now; llSim.clock += dt * RES_ACT_TEMPO;
+  visYawUpdate(llSim, dt);
 
   // —— 互动开始：LL 放下手头的事，过去集合；互动结束：回到自己的节奏 ——
   if (interact.active) {
@@ -12340,7 +12384,7 @@ function updateLL(now) {
   } else if (llSim.state === 'settle') {
     poseOut = llSettleTick(dt);
   } else if (llSim.state === 'act') {
-    llSim.t += dt;
+    llSim.t += dt * RES_ACT_TEMPO;
     poseOut = poseForAction(llSim.action, llSim.t);
     if (llSim.t >= llSim.dur) llBeginActionFinish();
   } else if (llSim.state === 'join') {
@@ -12353,7 +12397,7 @@ function updateLL(now) {
   root.visible = true;
   const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(llSim.pitch || 0));
   root.position.set(llSim.x, llSim.baseY + lift + (root.userData.bob || 0) * CC_SCALE, llSim.z);
-  root.rotation.set(llSim.pitch || 0, llSim.yaw, 0);
+  root.rotation.set(llSim.pitch || 0, visYawOf(llSim), 0);
 
   // —— 道具：各自独立使用自己的那一套 ——
   let propMode = '';
@@ -12412,7 +12456,7 @@ function syncLLRoot() {
   if (!root) return;
   const lift = CC_HEEL_LIFT * CC_SCALE * Math.max(0, Math.cos(llSim.pitch || 0));
   root.position.set(llSim.x, llSim.baseY + lift + (root.userData.bob || 0) * CC_SCALE, llSim.z);
-  root.rotation.set(llSim.pitch || 0, llSim.yaw, 0);
+  root.rotation.set(llSim.pitch || 0, visYawOf(llSim), 0);
   _llInfo.x = llSim.x; _llInfo.z = llSim.z;
 }
 /* 沿当前路点走一步（带实体阻挡）：返回实际位移；contact=撞到了对方身体 */
@@ -12476,7 +12520,7 @@ function advanceWalkerSolid(W, isLL, tgt, step, dt) {
       const px = other.x + ux * rC, pz = other.z + uz * rC;
       const mdx = px - W.x, mdz = pz - W.z, moved = Math.hypot(mdx, mdz);
       W.x = px; W.z = pz;
-      if (moved > 1e-5) W.yaw = approachAngle(W.yaw, Math.atan2(mdx, mdz), 10.0 * dt);
+      if (moved > 1e-5) W.yaw = approachAngle(W.yaw, Math.atan2(mdx, mdz), RES_TURN_RATE * 1.15 * dt);
       // 中间路点落在对方身体占位圈里：绕到离它最近的位置后跳过这个路点，继续沿外侧绕过去（不缩间距、不穿人）
       let skip = false;
       if (W.path && W.path.length > 1) {
