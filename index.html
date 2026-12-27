@@ -6728,7 +6728,7 @@ function buildResident(variant) {
     root, ready: false, bones: {}, ccBones: {}, rest: { q0: {}, pw: {}, pwRel: {} }, headBone: null,
     headWorld: new THREE.Vector3(), hair: null, lids: null, lastPose: null, glbMeshes: [],
     applyPose: null,
-    ubcMode: UBC_ON, ubc: null, ubcMeshes: [], ccRestW: {}, ccRestPos: {}, ccRestReady: false, _ccDone: false, _ubcDone: false,
+    ubcMode: UBC_ON, ubc: null, ubcMeshes: [], clothExtra: [], bathNaked: false, ccRestW: {}, ccRestPos: {}, ccRestReady: false, _ccDone: false, _ubcDone: false,
   };
   const mat = (color, o = {}) => {
     const m = new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.85, metalness: o.m ?? 0 });
@@ -7217,6 +7217,9 @@ function buildResident(variant) {
     const SX = (a, b, x) => { let t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
     const CL = (v, a, b) => v < a ? a : v > b ? b : v;
     const LR = (a, b, t) => a + (b - a) * t;
+    // 登记所有服装/配饰网格（含无名挂件），洗澡脱衣时统一隐藏、洗完自动穿回；头发与发夹不登记
+    rig.clothExtra = rig.clothExtra || [];
+    const markCloth = (o) => { if (o) { o.userData.cloth = true; rig.clothExtra.push(o); } return o; };
 
     // —— 0) 隐藏官方发型与眉毛网格（眉毛/妆容改画在脸部贴图；发型自建中分长卷发）
     for (const o of meshes) {
@@ -7814,7 +7817,7 @@ function buildResident(variant) {
       const sm = new T.SkinnedMesh(lg, mat); sm.name = name; sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false; sm.renderOrder = ro || 2;
       body.parent.add(sm); sm.position.copy(body.position); sm.quaternion.copy(body.quaternion); sm.scale.copy(body.scale);
       sm.bind(body.skeleton, body.bindMatrix);
-      u.meshes.push(sm); rig.ubcMeshes.push(sm); return sm;
+      u.meshes.push(sm); rig.ubcMeshes.push(sm); markCloth(sm); return sm;
     };
     const pelvisBoneIdx = Math.max(0, boneNames.indexOf('pelvis'));
     const skinnedRigid = (name, g2, mat, ro) => {
@@ -7826,7 +7829,7 @@ function buildResident(variant) {
       const sm = new T.SkinnedMesh(g2, mat); sm.name = name; sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false; sm.renderOrder = ro || 3;
       body.parent.add(sm); sm.position.copy(body.position); sm.quaternion.copy(body.quaternion); sm.scale.copy(body.scale);
       sm.bind(body.skeleton, body.bindMatrix);
-      u.meshes.push(sm); rig.ubcMeshes.push(sm); return sm;
+      u.meshes.push(sm); rig.ubcMeshes.push(sm); markCloth(sm); return sm;
     };
     const uvPin = (x, y, z) => [(x * 0.72 + z * 0.58) * 10, y * 5];
     const uvTaupe = (x, y, z) => [(x * 0.8 + z * 0.6) * 7, y * 7];
@@ -7873,7 +7876,7 @@ function buildResident(variant) {
     for (const [bn, sx] of [['LeftFoot', 1], ['RightFoot', -1]]) {
       const att = attachOf(bn, 1); if (!att) continue;
       const fr = restOf(bn);
-      const mk = (g2, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new T.Mesh(g2, m); o.position.set(x - fr.x, y - fr.y, z - fr.z); o.rotation.set(rx, ry, rz); o.castShadow = true; att.add(o); return o; };
+      const mk = (g2, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new T.Mesh(g2, m); o.position.set(x - fr.x, y - fr.y, z - fr.z); o.rotation.set(rx, ry, rz); o.castShadow = true; att.add(o); return markCloth(o); };
       const cx = sx * 0.125, soleH = IS_LL ? 0.040 : 0.028;
       mk(new T.BoxGeometry(IS_LL ? 0.112 : 0.104, soleH, 0.250), M_sole, cx, soleH * 0.5 + 0.004, 0.002);
       mk(new T.BoxGeometry(IS_LL ? 0.106 : 0.098, 0.030, 0.070), M_sole, cx, soleH + 0.012, -0.086);
@@ -7928,9 +7931,9 @@ function buildResident(variant) {
         const cuff = new T.Mesh(new T.CylinderGeometry(0.036, 0.041, 0.065, 20, 1, true), M_pinSolid);
         cuff.position.set((Wp.x - E.x) * 0.86, (Wp.y - E.y) * 0.86, (Wp.z - E.z) * 0.86);
         cuff.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
-        cuff.castShadow = true; att.add(cuff);
+        cuff.castShadow = true; att.add(cuff); markCloth(cuff);
         const trim = new T.Mesh(new T.TorusGeometry(0.040, 0.0028, 6, 22), M_satin);
-        trim.position.copy(cuff.position); trim.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), dir); att.add(trim);
+        trim.position.copy(cuff.position); trim.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), dir); att.add(trim); markCloth(trim);
       }
       // 西装伞摆下摆（前中开衩，露出里面百褶短裙）；裙腰放大到包住收紧后的腰胯
       skinnedRigid('ccPeplum', skirtGeo({ yTop: 1.112, yBot: 0.938, rxTop: 0.142, rxBot: 0.292, rzTopF: 0.120, rzBotF: 0.210, rzTopB: 0.108, rzBotB: 0.280, pleats: 12, depth: 0.048, rows: 10, openFront: 0.10, pow: 0.42, uvV: 5 }), M_pin, 4);
@@ -7947,7 +7950,7 @@ function buildResident(variant) {
         }
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c; I.push(a, a + 1, a + cols + 1, a + 1, a + cols + 2, a + cols + 1); }
         const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g2.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g2.setIndex(I); g2.computeVertexNormals();
-        const m = new T.Mesh(g2, M_blackKnit); m.castShadow = true; attSpine.add(m);
+        const m = new T.Mesh(g2, M_blackKnit); m.castShadow = true; attSpine.add(m); markCloth(m);
       }
       // 翻领（沿 V 领两侧的窄驳领，细条纹）
       const lapX = (y, s) => s * Math.max(0.006, 0.007 + (y - 1.236) * 0.325);
@@ -7964,7 +7967,7 @@ function buildResident(variant) {
           if (r < rows) { const a = r * 2; if (s > 0) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); else I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
         }
         const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g2.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g2.setIndex(I); g2.computeVertexNormals();
-        const m = new T.Mesh(g2, M_pin); m.castShadow = true; attSpine.add(m);
+        const m = new T.Mesh(g2, M_pin); m.castShadow = true; attSpine.add(m); markCloth(m);
         // 驳领深色边线
         const edgePts = [], eI = [];
         for (let r = 0; r <= rows; r++) {
@@ -7974,44 +7977,44 @@ function buildResident(variant) {
           if (r < rows) { const a = r * 2; eI.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
         }
         const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.Float32BufferAttribute(edgePts, 3)); eg.setIndex(eI); eg.computeVertexNormals();
-        const em = new T.Mesh(eg, M_satin); attSpine.add(em);
+        const em = new T.Mesh(eg, M_satin); attSpine.add(em); markCloth(em);
       }
       // 三粒扣
       for (const [yy, att, rest] of [[1.235, attSpine, spineRest], [1.168, attSpine, spineRest], [1.104, attHips, restOf('pelvis')]]) {
         const bm = new T.Mesh(new T.CylinderGeometry(0.0075, 0.0075, 0.0045, 16), M_satin);
-        bm.rotation.x = Math.PI / 2; bm.position.set(-rest.x, yy - rest.y, frontZ(0.0, yy) + 0.031 - rest.z); bm.castShadow = true; att.add(bm);
+        bm.rotation.x = Math.PI / 2; bm.position.set(-rest.x, yy - rest.y, frontZ(0.0, yy) + 0.031 - rest.z); bm.castShadow = true; att.add(bm); markCloth(bm);
       }
       // 领口黑蝴蝶结
-      addBow(attSpine, spineRest, [0, 1.404, frontZ(0, 1.404) + 0.033], 0.95, M_satin);
+      markCloth(addBow(attSpine, spineRest, [0, 1.404, frontZ(0, 1.404) + 0.033], 0.95, M_satin));
       // 黑色颈链 + 小吊坠
       {
         const rr = 0.045, cz = (neckFZ + neckBZ) / 2, rz = (neckFZ - neckBZ) / 2 + 0.003;
         const band = new T.Mesh(new T.TorusGeometry(rr, 0.0042, 8, 40), M_satin);
-        band.rotation.x = Math.PI / 2; band.position.set(0 - neckRest.x, 1.463 - neckRest.y, cz - neckRest.z); band.scale.set(1, rz / rr * 0.98, 1); attNeck.add(band);
+        band.rotation.x = Math.PI / 2; band.position.set(0 - neckRest.x, 1.463 - neckRest.y, cz - neckRest.z); band.scale.set(1, rz / rr * 0.98, 1); attNeck.add(band); markCloth(band);
         const pend = new T.Mesh(new T.SphereGeometry(0.008, 12, 10), M_satin);
-        pend.scale.set(0.78, 1.15, 0.42); pend.position.set(0 - neckRest.x, 1.446 - neckRest.y, neckFZ + 0.009 - neckRest.z); attNeck.add(pend);
+        pend.scale.set(0.78, 1.15, 0.42); pend.position.set(0 - neckRest.x, 1.446 - neckRest.y, neckFZ + 0.009 - neckRest.z); attNeck.add(pend); markCloth(pend);
         const ring = new T.Mesh(new T.TorusGeometry(0.0045, 0.0012, 6, 14), M_gold);
-        ring.position.set(0 - neckRest.x, 1.454 - neckRest.y, neckFZ + 0.008 - neckRest.z); attNeck.add(ring);
+        ring.position.set(0 - neckRest.x, 1.454 - neckRest.y, neckFZ + 0.008 - neckRest.z); attNeck.add(ring); markCloth(ring);
       }
       // 收腰细皮带 + 金扣
       {
         const hr = restOf('pelvis');
         const belt = new T.Mesh(new T.CylinderGeometry(1, 1, 0.030, 48, 1, true), M_leather);
-        belt.scale.set(0.140, 1, 0.122); belt.position.set(-hr.x, 1.106 - hr.y, -0.002 - hr.z); belt.castShadow = true; attHips.add(belt);
+        belt.scale.set(0.140, 1, 0.122); belt.position.set(-hr.x, 1.106 - hr.y, -0.002 - hr.z); belt.castShadow = true; attHips.add(belt); markCloth(belt);
         const bk = new T.Mesh(new T.BoxGeometry(0.030, 0.024, 0.006), M_gold);
-        bk.position.set(-hr.x, 1.106 - hr.y, 0.122 - hr.z); attHips.add(bk);
+        bk.position.set(-hr.x, 1.106 - hr.y, 0.122 - hr.z); attHips.add(bk); markCloth(bk);
         const bk2 = new T.Mesh(new T.BoxGeometry(0.016, 0.012, 0.008), M_satin);
-        bk2.position.set(-hr.x, 1.106 - hr.y, 0.124 - hr.z); attHips.add(bk2);
+        bk2.position.set(-hr.x, 1.106 - hr.y, 0.124 - hr.z); attHips.add(bk2); markCloth(bk2);
       }
     } else {
       // —— LL：深褐莫兰迪抹胸式束腰衣（水平裁切的胸衣上沿 + 细肩带 + 胸前黑丝带交叉绑带与蝴蝶结 + 尖角下摆）+ 同色百褶超短裙 + 素面过膝袜 + 玛丽珍厚底鞋
       buildLayer('llBodice', M_taupe, (cx, cy, cz, aw, hw, hdw) => cy > 1.03 && cy < 1.50 && Math.abs(cx) < 0.20 && aw < 0.46 && hdw < 0.22, [{ a: 1, more: true, val: 1.088 }, { a: 1, more: false, val: 1.348 }], 0.0115, uvTaupe, 3);
       // 细肩带（前胸→肩顶→后背，随上胸骨骼）
       for (const s of [-1, 1]) {
-        addLock(attSpine, spineRest, [
+        markCloth(addLock(attSpine, spineRest, [
           [s * 0.068, 1.322, frontZ(s * 0.068, 1.322) + 0.022], [s * 0.075, 1.382, 0.072], [s * 0.079, 1.432, 0.036],
           [s * 0.082, 1.468, 0.0], [s * 0.079, 1.432, -0.040], [s * 0.075, 1.382, -0.070], [s * 0.068, 1.328, backZ(s * 0.068, 1.328) - 0.020],
-        ], 0.020, 0.010, M_taupe, { seg: 26, twist: 0.08 });
+        ], 0.020, 0.010, M_taupe, { seg: 26, twist: 0.08 }));
       }
       skinnedRigid('llSkirt', skirtGeo({ yTop: 1.116, yBot: 0.798, rxTop: 0.140, rxBot: 0.282, rzTopF: 0.113, rzBotF: 0.204, rzTopB: 0.106, rzBotB: 0.270, pleats: 14, depth: 0.074, rows: 10, pow: 0.45, uvV: 5, hemWave: 0.008 }), M_taupe, 3);
       // 尖角下摆（前片两片覆在裙面上）
@@ -8041,15 +8044,15 @@ function buildResident(variant) {
         const yA = laceYs[k], yB = laceYs[k + 1], hw = 0.026;
         for (const s of [-1, 1]) {
           const pA = [s * hw, yA, frontZ(s * hw, yA) + 0.019], pB = [-s * hw, yB, frontZ(-s * hw, yB) + 0.019];
-          addRibbon(attSpine, spineRest, pA, pB, 0.0085, M_satin, 0.004);
+          markCloth(addRibbon(attSpine, spineRest, pA, pB, 0.0085, M_satin, 0.004));
         }
       }
-      for (const yy of [1.326, 1.242, 1.148]) addBow(attSpine, spineRest, [0, yy, frontZ(0, yy) + 0.027], 0.72, M_satin);
+      for (const yy of [1.326, 1.242, 1.148]) markCloth(addBow(attSpine, spineRest, [0, yy, frontZ(0, yy) + 0.027], 0.72, M_satin));
       // 细黑颈带（LL 素简 choker）
       {
         const rr = 0.045, cz = (neckFZ + neckBZ) / 2, rz = (neckFZ - neckBZ) / 2 + 0.003;
         const band = new T.Mesh(new T.TorusGeometry(rr, 0.0032, 8, 40), M_satin);
-        band.rotation.x = Math.PI / 2; band.position.set(0 - neckRest.x, 1.466 - neckRest.y, cz - neckRest.z); band.scale.set(1, rz / rr * 0.98, 1); attNeck.add(band);
+        band.rotation.x = Math.PI / 2; band.position.set(0 - neckRest.x, 1.466 - neckRest.y, cz - neckRest.z); band.scale.set(1, rz / rr * 0.98, 1); attNeck.add(band); markCloth(band);
       }
     }
 
@@ -10790,8 +10793,27 @@ function buildDailyProps() {
 }
 const DAILY_PROPS = buildDailyProps();
 
+/* ---------- 洗澡脱衣：浴帘拉开后脱光、洗完擦干穿回；只隐藏服装/配饰网格，头发与发夹保留 ---------- */
+const BATH_NAKED_T0 = 0.82;     // 浴帘拉开（0.74）后脱衣
+const BATH_NAKED_T1 = 10.86;    // 擦干结束、拉回浴帘前穿回
+function setBathNaked(rig, naked) {
+  if (!rig || !rig.ubc || !rig.ubcMeshes || !rig.ubcMeshes.length) return;
+  if (!!rig.bathNaked === !!naked) return;
+  rig.bathNaked = !!naked;
+  const list = rig.clothExtra && rig.clothExtra.length ? rig.ubcMeshes.concat(rig.clothExtra) : rig.ubcMeshes;
+  for (const o of list) { if (o) o.visible = !naked; }
+}
+function updateBathAttire() {
+  const ccT = sim.t || 0, llT = llSim.t || 0;
+  const ccNaked = sim.state === 'act' && sim.action === 'bath_shower' && ccT >= BATH_NAKED_T0 && ccT < BATH_NAKED_T1;
+  const llNaked = llSim.state === 'act' && llSim.action === 'bath_shower_guest' && llT >= BATH_NAKED_T0 && llT < BATH_NAKED_T1;
+  setBathNaked(resident.rig, ccNaked);
+  setBathNaked(residentLL.rig, llNaked);
+}
+
 function resetDailyFx(clearHang) {
   const P = DAILY_PROPS; if (!P) return;
+  setBathNaked(resident.rig, false); setBathNaked(residentLL.rig, false);
   P.basket.visible = false;
   P._lastDaily = null;
   for (const it of P.items) {
@@ -10860,6 +10882,7 @@ function updateBathCurtains(now, dt) {
 function updateDailyFx(now) {
   const P = DAILY_PROPS; if (!P) return;
   const dt = Math.min(0.08, Math.max(0, (now - (daily.lastNow || now)) / 1000)); daily.lastNow = now;
+  updateBathAttire();
   updateBathCurtains(now, dt);
   const st = sim.state, act = sim.action;
   const settleAct = (st === 'settle' && sim.settle) ? sim.settle.action : null;
