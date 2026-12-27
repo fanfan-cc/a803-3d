@@ -17,7 +17,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/Puwg6sVEA5" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/VGJjVf6FpI" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -155,10 +155,16 @@ jobs:
           grep -q "armLx: ARM_HANG.armLx" /tmp/new_index.html
           grep -q "armRx: ARM_HANG.armRx" /tmp/new_index.html
           grep -q "const g = hand" /tmp/new_index.html
+          grep -q "function visYawUpdate" /tmp/new_index.html
+          grep -q "function visYawOf" /tmp/new_index.html
+          grep -q "RES_ACT_TEMPO" /tmp/new_index.html
+          grep -q "RES_TURN_RATE" /tmp/new_index.html
+          grep -q "RES_SPEED_SCALE" /tmp/new_index.html
+          grep -q "RES_TURN_GATE" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: solid body blocking when residents pass each other"; git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: softer turning transitions and slower character pacing"; git push; fi
