@@ -10983,6 +10983,7 @@ function startAction(id, fromChain) {
   sim.pitch = 0; sim.baseY = 0;
   if (wps.length) {
     sim.state = 'walk'; sim.t = 0;
+    sim._blkT = 0; sim._blkSide = 0; sim._yield = false;
     sim.onEdge = { a: sim.node, b: wps[0].node };
   } else {
     sim.node = targetNode;
@@ -11334,18 +11335,31 @@ function stopSim() {
 }
 
 function walkStep(dt) {
-  let remain = RESIDENT_SPEED * dt;
-  while (remain > 0 && sim.path.length) {
+  const wantAll = RESIDENT_SPEED * dt;
+  let remain = wantAll, movedAll = 0, guard = 0;
+  while (remain > 1e-5 && sim.path.length && guard++ < 8) {
     const tgt = sim.path[0];
     const dx = tgt.x - sim.x, dz = tgt.z - sim.z, d = Math.hypot(dx, dz);
-    if (d > 0.001) sim.yaw = approachAngle(sim.yaw, Math.atan2(dx, dz), 9.0 * dt);
-    if (d <= remain) {
-      sim.x = tgt.x; sim.z = tgt.z; remain -= d; sim.path.shift(); sim.node = tgt.node;
+    if (d <= 1e-5) {
+      sim.x = tgt.x; sim.z = tgt.z; sim.path.shift(); sim.node = tgt.node;
       sim.onEdge = sim.path.length ? { a: tgt.node, b: sim.path[0].node } : null;
-    } else {
-      sim.x += (dx / d) * remain; sim.z += (dz / d) * remain; remain = 0;
+      continue;
     }
+    if (d > 0.001) sim.yaw = approachAngle(sim.yaw, Math.atan2(dx, dz), 9.0 * dt);
+    const r = advanceWalkerSolid(sim, false, tgt, Math.min(remain, d), dt);
+    movedAll += r.moved; remain -= r.moved;
+    if (r.skip) {
+      sim.path.shift(); if (tgt.node) sim.node = tgt.node;
+      sim.onEdge = sim.path.length ? { a: sim.node, b: sim.path[0].node } : null;
+      break;
+    }
+    if (Math.hypot(tgt.x - sim.x, tgt.z - sim.z) <= 1e-4) {
+      sim.x = tgt.x; sim.z = tgt.z; sim.path.shift(); sim.node = tgt.node;
+      sim.onEdge = sim.path.length ? { a: tgt.node, b: sim.path[0].node } : null;
+    }
+    if (r.blocked || r.moved < 1e-5) break;      // 被对方实体挡住 / 绕行时本帧只走这一步
   }
+  sim.t += dt * Math.max(0.12, Math.min(1, movedAll / Math.max(1e-5, wantAll)));
   if (!sim.path.length) {
     sim.onEdge = null; sim.offNode = false;
     beginSettleDown(sim.action);
@@ -11759,7 +11773,6 @@ function updateResident(now) {
     sim.t += dt;
     applyResidentPose(poseIdle(sim.t));
   } else if (sim.state === 'walk') {
-    sim.t += dt;
     walkStep(dt);
     if (sim.state === 'walk') applyResidentPose(poseWalkM(sim.t));
   } else if (sim.state === 'settle') {
@@ -11929,6 +11942,7 @@ function llHideProps() {
 function llIdle(wait) {
   llSim.state = 'idle'; llSim.action = null; llSim.t = 0; llSim.pitch = 0; llSim.baseY = 0;
   llSim.path = []; llSim.onEdge = null; llSim.offNode = false; llSim.settle = null; llSim.goal = null;
+  llSim._blkT = 0; llSim._blkSide = 0; llSim._yield = false; llSim._yieldT = 0;
   llSim.idleWait = (wait === undefined) ? (1.8 + Math.random() * 2.8) : wait;
 }
 function llActiveZone() {
@@ -11981,23 +11995,36 @@ function llSetWalk(nodeName, goal, avoidNodes) {
   llSim.path = wps; llSim.settle = null;
   llSim.goal = Object.assign({ node: nodeName }, goal);
   llSim.state = 'walk'; llSim.t = 0;
+  llSim._blkT = 0; llSim._blkSide = 0; llSim._yield = false; llSim._yieldT = 0;
   llSim.onEdge = wps.length ? { a: llSim.node, b: wps[0].node } : null;
   if (!wps.length) { llSim.node = nodeName; llWalkArrive(); }
 }
 function llWalkStep(dt) {
-  let remain = RESIDENT_SPEED * 0.94 * dt;
-  while (remain > 0 && llSim.path.length) {
+  const wantAll = RESIDENT_SPEED * 0.94 * dt;
+  let remain = wantAll, movedAll = 0, guard = 0;
+  while (remain > 1e-5 && llSim.path.length && guard++ < 8) {
     const tgt = llSim.path[0];
     const dx = tgt.x - llSim.x, dz = tgt.z - llSim.z, d = Math.hypot(dx, dz);
+    if (d <= 1e-5) {
+      llSim.x = tgt.x; llSim.z = tgt.z; llSim.path.shift(); if (tgt.node) llSim.node = tgt.node;
+      llSim.onEdge = llSim.path.length ? { a: llSim.node, b: llSim.path[0].node } : null;
+      continue;
+    }
     if (d > 0.001) llSim.yaw = approachAngle(llSim.yaw, Math.atan2(dx, dz), 9.0 * dt);
-    if (d <= remain) {
-      llSim.x = tgt.x; llSim.z = tgt.z; remain -= d;
+    const r = advanceWalkerSolid(llSim, true, tgt, Math.min(remain, d), dt);
+    movedAll += r.moved; remain -= r.moved;
+    if (r.skip) {
       llSim.path.shift(); if (tgt.node) llSim.node = tgt.node;
       llSim.onEdge = llSim.path.length ? { a: llSim.node, b: llSim.path[0].node } : null;
-    } else {
-      llSim.x += (dx / d) * remain; llSim.z += (dz / d) * remain; remain = 0;
+      break;
     }
+    if (Math.hypot(tgt.x - llSim.x, tgt.z - llSim.z) <= 1e-4) {
+      llSim.x = tgt.x; llSim.z = tgt.z; llSim.path.shift(); if (tgt.node) llSim.node = tgt.node;
+      llSim.onEdge = llSim.path.length ? { a: llSim.node, b: llSim.path[0].node } : null;
+    }
+    if (r.blocked || r.yielded || r.moved < 1e-5) break;
   }
+  llSim.t += dt * Math.max(0.10, Math.min(1, movedAll / Math.max(1e-5, wantAll)));
   if (!llSim.path.length) { llSim.onEdge = null; llSim.offNode = false; llWalkArrive(); }
 }
 function llWalkArrive() {
@@ -12308,7 +12335,6 @@ function updateLL(now) {
       if (llSim.idleWait <= 0) llDecideNext();
     }
   } else if (llSim.state === 'walk') {
-    llSim.t += dt;
     llWalkStep(dt);
     if (llSim.state === 'walk') poseOut = poseWalkM(llSim.t);
   } else if (llSim.state === 'settle') {
@@ -12355,9 +12381,32 @@ function updateLL(now) {
   _llInfo.x = llSim.x; _llInfo.z = llSim.z; _llInfo.yaw = llSim.yaw; _llInfo.action = shownAct; _llInfo.state = llSim.state;
 }
 
-/* —— 双人避让：走路时保持个人间距，迎面 / 绕行各自侧移，避免两人身体和手臂互相穿插 —— */
-const RES_PAIR_R = 0.56;        // 两人中心最小间距（米，约肩宽 + 手臂自然摆动的余量）
-const RES_PAIR_LOOK = 0.18;     // 提前量：进入 间距+0.18m 就开始侧移绕开
+/* —— 双人实体避碰：把对方当成有体积的障碍
+   ① 擦肩时保持 RES_PAIR_PASS 的实体间距（约 0.74m，肩臂+裙摆互不接触）；
+   ② 迎面相遇 LL 先停步让行，CC 只能贴着对方的“碰撞圆周”绕过去，不能穿过去；
+   ③ 走到设计好的互动站位（聊天 0.62m / 沙发并排 0.585m）时用 RES_PAIR_R 的最小间距放行；
+   ④ 只有兜底时才径向分开，不再横向滑移。 —— */
+const RES_PAIR_R = 0.56;        // 绝对最小中心距（互动站位设计距离 0.585~0.62m，留出余量）
+const RES_PAIR_PASS = 0.74;     // 行走擦肩时的实体间距（每人最大半宽约 0.25m + 余量）
+const RES_PAIR_SIDE_ACTS = { watch_tv: 1, read_sofa: 1, phone_sofa: 1, sleep: 1, second_nap: 1, eat: 1, meal_table_eat: 1, read_chair: 1, toilet: 1, toilet_guest: 1 };
+function ccStandingSolid() {
+  if (sim.state === 'walk' || sim.state === 'idle') return true;
+  if (sim.state === 'act') return !RES_PAIR_SIDE_ACTS[sim.action];
+  return false;                 // 坐下/起身过渡中不当作硬障碍，避免卡在椅子里
+}
+function llStandingSolid() {
+  if (llSim.state === 'walk' || llSim.state === 'idle') return true;
+  if (llSim.state === 'join') return !!(llSim.join && (llSim.join.phase === 'ready' || llSim.join.phase === 'wait'));
+  if (llSim.state === 'act') return !RES_PAIR_SIDE_ACTS[llSim.action];
+  return false;
+}
+function walkerPairRadius(W, tgt, other) {
+  // 只有「去坐/站到互动位」的最后一段（CC 去动作站位、LL 去 join 座位/站位）并且目标就在对方身边时，才放宽到绝对最小间距；
+  // 普通路过/闲逛（如对方恰好站在自己要去的过道路点上）仍按擦肩实体间距绕行，不缩间距
+  const isSeatGoal = W === sim ? !!sim.action : !!(W.goal && (W.goal.type === 'join' || W.goal.type === 'action'));
+  if (isSeatGoal && W.path && W.path.length === 1 && tgt && Math.hypot(tgt.x - other.x, tgt.z - other.z) < RES_PAIR_PASS * 0.95) return RES_PAIR_R;
+  return RES_PAIR_PASS;
+}
 function syncLLRoot() {
   const rig = residentLL && residentLL.rig, root = rig && rig.root;
   if (!root) return;
@@ -12366,58 +12415,105 @@ function syncLLRoot() {
   root.rotation.set(llSim.pitch || 0, llSim.yaw, 0);
   _llInfo.x = llSim.x; _llInfo.z = llSim.z;
 }
+/* 沿当前路点走一步（带实体阻挡）：返回实际位移；contact=撞到了对方身体 */
+function advanceWalkerSolid(W, isLL, tgt, step, dt) {
+  const other = isLL ? sim : llSim;
+  const dxT = tgt.x - W.x, dzT = tgt.z - W.z, distT = Math.hypot(dxT, dzT);
+  const want = Math.min(step, distT);
+  if (want <= 1e-6) return { moved: 0, blocked: false, yielded: false };
+  const dirx = dxT / distT, dirz = dzT / distT;
+  const otherSolid = isLL ? ccStandingSolid() : llStandingSolid();
+  if (!otherSolid) { W._blkT = 0; W._blkSide = 0; W._yield = false; }
+  if (otherSolid) {
+    const R = walkerPairRadius(W, tgt, other);
+    const d0 = Math.hypot(W.x - other.x, W.z - other.z);
+    if (isLL) {
+      // 迎面/斜穿相遇：LL 先站住让 CC 先过，像被实体挡住一样停步
+      const cfx = Math.sin(sim.yaw), cfz = Math.cos(sim.yaw);
+      const lfx = Math.sin(llSim.yaw), lfz = Math.cos(llSim.yaw);
+      const sameDir = sim.state === 'walk' && (cfx * lfx + cfz * lfz) > 0.35;
+      const invd = 1 / Math.max(0.05, d0);
+      const tx = (llSim.x - sim.x) * invd, tz = (llSim.z - sim.z) * invd;
+      const ccToward = (cfx * tx + cfz * tz) > 0.15;
+      const llToward = (lfx * (-tx) + lfz * (-tz)) > 0.15;
+      const llJoinGoal = !!(llSim.goal && llSim.goal.type === 'join');   // 去互动的路上要让开 CC 的站位，不能原地停住
+      if (llSim._yield) {
+        const ccFacingAway = (cfx * tx + cfz * tz) < -0.25;
+        if (sim.state !== 'walk' || d0 > R + 0.16 || ccFacingAway || llJoinGoal) { llSim._yield = false; llSim._yieldT = 0; }
+      }
+      if (!llJoinGoal && !llSim._yield && sim.state === 'walk' && !sameDir && d0 < R + 0.22 && ccToward && llToward) {
+        llSim._yield = true; llSim._yieldT = 0; llSim._blkT = 0; llSim._blkSide = 0;
+      }
+      if (llSim._yield) {
+        llSim._yieldT += dt;
+        if (sim.state === 'walk' && d0 < R + 0.16) return { moved: 0, blocked: true, yielded: true };
+        llSim._yield = false;
+      }
+    }
+    const candX = W.x + dirx * want, candZ = W.z + dirz * want;
+    const cx = candX - other.x, cz = candZ - other.z, d1 = Math.hypot(cx, cz);
+    if (d1 < R && d1 <= d0 + 1e-4) {
+      // 不能穿过对方：沿对方身体的碰撞圆周滑动/绕行（不接触、不穿透）
+      const nx0 = d0 > 1e-5 ? (W.x - other.x) / d0 : -dirx;
+      const nz0 = d0 > 1e-5 ? (W.z - other.z) / d0 : -dirz;
+      const tx = -nz0, tz = nx0;
+      const vt = dirx * tx + dirz * tz;
+      W._blkT = (W._blkT || 0) + dt;
+      let side = 0;
+      if (Math.abs(vt) > 0.06) { side = vt > 0 ? 1 : -1; W._blkSide = side; }
+      else if (W._blkT > 0.05) {
+        if (!W._blkSide) {
+          const rx = -dirz, rz = dirx;                  // 往自己右手侧绕过去
+          W._blkSide = (rx * tx + rz * tz) >= 0 ? 1 : -1;
+        }
+        side = W._blkSide;
+      }
+      if (!side) return { moved: 0, blocked: true, yielded: false };   // 先被挡住片刻，再开始绕行
+      const rC = Math.max(R, Math.min(d0, R + 0.02));
+      const ang = side * (want * 0.88) / rC;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const ux = nx0 * ca - nz0 * sa, uz = nx0 * sa + nz0 * ca;
+      const px = other.x + ux * rC, pz = other.z + uz * rC;
+      const mdx = px - W.x, mdz = pz - W.z, moved = Math.hypot(mdx, mdz);
+      W.x = px; W.z = pz;
+      if (moved > 1e-5) W.yaw = approachAngle(W.yaw, Math.atan2(mdx, mdz), 10.0 * dt);
+      // 中间路点落在对方身体占位圈里：绕到离它最近的位置后跳过这个路点，继续沿外侧绕过去（不缩间距、不穿人）
+      let skip = false;
+      if (W.path && W.path.length > 1) {
+        const tdx = tgt.x - other.x, tdz = tgt.z - other.z, dT = Math.hypot(tdx, tdz);
+        if (dT < R - 0.01) {
+          if (dT < 0.08) skip = W._blkT > 0.15;
+          else skip = (ux * tdx + uz * tdz) / dT > 0.90;
+        }
+      }
+      return { moved, blocked: true, yielded: false, skip };
+    }
+    W._blkT = 0; W._blkSide = 0;
+  }
+  W._yield = false;
+  const px = W.x + dirx * want, pz = W.z + dirz * want;
+  const moved = Math.hypot(px - W.x, pz - W.z);
+  W.x = px; W.z = pz;
+  return { moved, blocked: false, yielded: false };
+}
 function separateResidents(dt) {
   if (!llSim._init) return;
   const ccWalk = sim.state === 'walk', llWalk = llSim.state === 'walk';
   if (!ccWalk && !llWalk) return;          // 两人都不在走（坐着/站着/做动作）：由座位与站位间距保证，不推人
-  const R = RES_PAIR_R, LOOK = RES_PAIR_LOOK;
+  const R = RES_PAIR_R;
   let dx = sim.x - llSim.x, dz = sim.z - llSim.z, d = Math.hypot(dx, dz);
-  if (d > R + LOOK) return;
-  // 连心单位向量 n：LL → CC
+  if (d >= R) return;
   let nx, nz;
-  if (d > 1e-3) { nx = dx / d; nz = dz / d; }
-  else {
-    const y = ccWalk ? sim.yaw : llSim.yaw;
-    nx = -Math.sin(y); nz = -Math.cos(y); d = 0;      // 几乎重合时取个确定方向，避免除零
-  }
-  const cfx = Math.sin(sim.yaw), cfz = Math.cos(sim.yaw);
-  const lfx = Math.sin(llSim.yaw), lfz = Math.cos(llSim.yaw);
-  // 分离速率 = (v_cc - v_ll)·n：为负说明两人正在互相靠近
-  const cvx = (ccWalk ? cfx * RESIDENT_SPEED : 0) - (llWalk ? lfx * RESIDENT_SPEED * 0.94 : 0);
-  const cvz = (ccWalk ? cfz * RESIDENT_SPEED : 0) - (llWalk ? lfz * RESIDENT_SPEED * 0.94 : 0);
-  const closing = -(cvx * nx + cvz * nz);
-  const both = ccWalk && llWalk;
-  const sameDir = both && (cfx * lfx + cfz * lfz) > 0.35;
-  // ① 切向错身：迎面或接近时各自往自己右侧（对方明显偏右则往左）滑一步，像人自然侧身让过
-  if (!sameDir && (closing > -0.05 || d < R - 0.02)) {
-    const latStep = 0.85 * dt;
-    if (ccWalk) {
-      const rx = -cfz, rz = cfx;                                 // CC 面朝 (cfx,cfz) 时的右手侧
-      const side = (rx * (-nx) + rz * (-nz)) > 0.15 ? -1 : 1;    // LL 明显在 CC 右侧 → 往左侧绕
-      const w = both ? 0.42 : 1.0;
-      sim.x += rx * side * latStep * w; sim.z += rz * side * latStep * w;
-    }
-    if (llWalk) {
-      const rx = -lfz, rz = lfx;                                 // LL 的右手侧
-      const side = (rx * nx + rz * nz) > 0.15 ? -1 : 1;          // CC 明显在 LL 右侧 → 往左侧绕
-      const w = both ? 0.58 : 1.0;
-      llSim.x += rx * side * latStep * w; llSim.z += rz * side * latStep * w;
-    }
-  }
-  // ② 径向分离兜底：保持中心距 ≥ R（只在走的人承担位移，坐着/站定的人不动）
-  dx = sim.x - llSim.x; dz = sim.z - llSim.z; d = Math.hypot(dx, dz);
-  if (d < R) {
-    if (d < 1e-3) { const y = ccWalk ? sim.yaw : llSim.yaw; nx = -Math.sin(y); nz = -Math.cos(y); }
-    else { nx = dx / d; nz = dz / d; }
-    const push = R - d;
-    if (both) {
-      sim.x += nx * push * 0.42; sim.z += nz * push * 0.42;
-      llSim.x -= nx * push * 0.58; llSim.z -= nz * push * 0.58;
-    } else if (ccWalk) {
-      sim.x += nx * push; sim.z += nz * push;
-    } else {
-      llSim.x -= nx * push; llSim.z -= nz * push;
-    }
+  if (d > 1e-4) { nx = dx / d; nz = dz / d; }
+  else { const y = ccWalk ? sim.yaw : llSim.yaw; nx = -Math.sin(y); nz = -Math.cos(y); }
+  const push = R - d;
+  if (ccWalk && llWalk) {
+    sim.x += nx * push * 0.5; sim.z += nz * push * 0.5;
+    llSim.x -= nx * push * 0.5; llSim.z -= nz * push * 0.5;
+  } else if (ccWalk) {
+    sim.x += nx * push; sim.z += nz * push;
+  } else {
+    llSim.x -= nx * push; llSim.z -= nz * push;
   }
 }
 window.__LL = residentLL; window.__llInfo = _llInfo; window.__llHist = _llHist; window.__llSim = llSim;
