@@ -6417,6 +6417,11 @@ const RESIDENT_SPOTS = {
     label: '主卫淋浴间', stand: { x: 2740, y: 4440, yaw: Math.PI },           // 淋浴区南端入口，朝北
     pose: { x: 2700, y: 4130, yaw: Math.PI, rootY: 0 },                        // 站到花洒下，面朝北
   },
+  /* —— 洗完澡：走出淋浴间到主卫脏衣篮（浴帘东侧、浴室柜南侧地面）弯腰拎起衣服篮 —— */
+  bath_pick: {
+    label: '主卫脏衣篮', stand: { x: 3142, y: 4262, yaw: Math.PI },            // 脏衣篮正南侧，朝北面对篮子
+    pose: { x: 3142, y: 4262, yaw: Math.PI, rootY: 0 },
+  },
   /* —— 日常动作：次卫淋浴（LL 独立活动：拉开浴帘→洗澡→拉回浴帘） —— */
   bath_shower_guest: {
     label: '次卫淋浴间', stand: { x: 4455, y: 2090, yaw: Math.PI },             // 次卫淋浴区西侧缺口（浴帘与西墙之间）内侧，朝北
@@ -6479,7 +6484,7 @@ const RESIDENT_STAND_NODE = {
   cook: 'cook_stand', eat: 'dining_stand', sleep: 'bed_stand', watch_tv: 'sofa_cc_stand',
   meal_fridge: 'fridge_stand', meal_oven: 'dish_stand', meal_stove: 'cook_stand', meal_take: 'cook_stand',
   meal_table_eat: 'dining_stand', meal_dish: 'dish_stand', chat: 'chat_stand',
-  bath_shower: 'shower_stand', bath_shower_guest: 'guest_shower_stand', bath_wash: 'balcony_washer_stand', bath_hang: 'balcony_rack_stand', toilet: 'toilet_stand',
+  bath_shower: 'shower_stand', bath_pick: 'basket_stand', bath_shower_guest: 'guest_shower_stand', bath_wash: 'balcony_washer_stand', bath_hang: 'balcony_rack_stand', toilet: 'toilet_stand',
   second_nap: 'second_bedside', second_window: 'second_window', toilet_guest: 'guest_toilet_stand', dry_wash: 'dry_wash_stand', closet_shop: 'closet_stand',
   read_sofa: 'sofa_stand', read_chair: 'dining_stand', phone_sofa: 'sofa_stand', call_talk: 'chat_stand',
 };
@@ -6502,7 +6507,8 @@ const RESIDENT_ACTIONS = {
   chat:            { name: '一起聊天', dur: 9.0, need: null,    thought: '去找LL聊会儿天',                 doing: '和LL聊天中' },
   /* —— 日常动作（偶发自动触发 / 面板按钮）：洗澡后自动把换下的衣服拿去洗衣机洗、再拿到阳台小米电动晾衣架上晾 —— */
   bath:            { name: '洗澡',     dur: 0,    need: null,    thought: '去主卫冲个热水澡',               doing: '去洗澡中' },
-  bath_shower:     { name: '淋浴',     dur: 12.8, need: null,    thought: '进淋浴间冲个热水澡',             doing: '淋浴中（热水冲一冲）' },
+  bath_shower:     { name: '淋浴',     dur: 11.75, need: null,   thought: '进淋浴间冲个热水澡',             doing: '淋浴中（热水冲一冲）' },
+  bath_pick:       { name: '拎脏衣篮', dur: 2.4,   need: null,   thought: '把换下的衣服拿去洗衣机洗',       doing: '弯腰拎起脏衣篮' },
   bath_shower_guest: { name: '次卫淋浴', dur: 12.8, need: null,  thought: '去次卫冲个热水澡，拉上浴帘',     doing: '在次卫淋浴中（热水冲一冲）' },
   bath_wash:       { name: '洗衣服',   dur: 12.6, need: null,    thought: '把换下的衣服拿去洗衣机洗',       doing: '用洗衣机洗衣服' },
   bath_hang:       { name: '晾衣服',   dur: 13.2, need: null,    thought: '洗好了，拿到阳台晾衣架上晾起来', doing: '在阳台晾衣服' },
@@ -6571,6 +6577,7 @@ const RESIDENT_NODES = {
   bath_aisle:   [3095, 4470],
   shower_gate:  [3035, 4590],
   shower_stand: [2740, 4440],
+  basket_stand: [3142, 4262],
   toilet_stand: [3364, 4190],
   living_ne:    [7830, 3000],
   balcony_door: [7830, 1650],
@@ -6617,6 +6624,7 @@ const RESIDENT_EDGES = [
   /* 主卫：从主卧入口进门 → 马桶前 / 淋浴间（走浴帘南端开口） */
   ['master_entry', 'bath_door'], ['bath_door', 'bath_mid'], ['bath_mid', 'toilet_stand'],
   ['bath_mid', 'bath_aisle'], ['bath_aisle', 'shower_gate'], ['shower_gate', 'shower_stand'],
+  ['bath_aisle', 'basket_stand'], ['basket_stand', 'bath_mid'],
   /* 生活阳台：绕过客厅沙发东侧 → 阳台门 → 晾衣架 / 洗衣机 */
   ['sofa_n', 'living_ne'], ['living_ne', 'balcony_door'], ['balcony_door', 'balcony_center'],
   ['balcony_center', 'balcony_rack_stand'], ['balcony_center', 'balcony_washer_stand'],
@@ -9540,7 +9548,8 @@ function poseShower(t, guest) {
   const k3 = mealKf(t, [[8.15, 0], [8.7, 1], [9.3, 1], [9.75, 0]]);         // 冲水
   const k4 = mealKf(t, [[9.45, 0], [10.0, 1], [10.6, 1], [10.95, 0]]);      // 擦干
   const kPc = mealKf(t, [[10.62, 0], [10.86, 1], [11.28, 1], [11.52, 0]]);  // 洗完后把浴帘拉回原处
-  const k5 = guest ? 0 : mealKf(t, [[11.35, 0], [11.9, 1], [12.4, 1], [12.8, 0.25]]); // 弯腰拿脏衣篮（主卫）
+  // 洗完只拉回浴帘；脏衣篮改由下一步 bath_pick 走到浴帘外的篮子旁弯腰拎起（见 posePickBasket）
+  const k5 = 0;
   const s1 = Math.sin(t * 5.6), s2 = Math.cos(t * 4.2);
   const L = (a, b, k) => a + (b - a) * k;
   p.spineX = 0.01 - 0.04 * k1 - 0.06 * k2 - 0.02 * k4 - 0.95 * k5;   // 负=前倾
@@ -9594,6 +9603,31 @@ function poseShower(t, guest) {
   p.bob = 0.004 * Math.sin(t * 2.0) * (1 - k5);
   p.eye = 1 - 0.65 * k1 + 0.65 * k1 * k5;
   p.gripL = 0.52 + 0.14 * k1 + 0.14 * k5; p.gripR = 0.52 + 0.14 * k1 + 0.14 * k5 + 0.36 * Math.max(kPo, kPc);
+  return p;
+}
+
+/* —— 洗完澡走出淋浴间，在浴帘外的脏衣篮前弯腰、伸手进篮、直起身把篮子拎起来（篮子随后跟随 carryB 去阳台） —— */
+function posePickBasket(t) {
+  const p = Object.assign({}, RESIDENT_ZERO);
+  const bend = mealKf(t, [[0.05, 0], [0.82, 1], [1.36, 1], [2.15, 0]]);      // 弯腰 → 抓篮 → 直起身
+  const reach = mealKf(t, [[0.12, 0], [0.78, 1], [1.30, 1], [1.82, 0]]);      // 双手前下方抓篮子 → 拎起后放松
+  const s1 = Math.sin(t * 5.6);
+  const L = (a, b, k) => a + (b - a) * k;
+  p.spineX = 0.01 - 0.90 * bend;                         // 负=前倾
+  p.headX = 0.20 * bend;
+  p.hipL = -0.02 - 0.42 * bend; p.hipR = 0.02 - 0.42 * bend;
+  p.hipLz = 0.04; p.hipRz = -0.04;
+  p.kneeL = 0.03 + 0.56 * bend; p.kneeR = 0.03 + 0.56 * bend;
+  // 双臂：与洗澡/洗衣服里“放/拎篮子”同一套校准（双臂向前下方）
+  let aLx = ARM_HANG.armLx + 0.012 * s1, aRx = ARM_HANG.armRx - 0.010 * s1;
+  let aLz = ARM_HANG.armLz, aRz = ARM_HANG.armRz, eL = ARM_HANG.elbowL, eR = ARM_HANG.elbowR;
+  aLx = L(aLx, 0.50, reach); aRx = L(aRx, 0.48, reach);
+  aLz = L(aLz, 0.36, reach); aRz = L(aRz, -0.40, reach);
+  eL = L(eL, 0.42, reach); eR = L(eR, 0.46, reach);
+  p.armLx = aLx; p.armRx = aRx; p.armLz = aLz; p.armRz = aRz; p.elbowL = eL; p.elbowR = eR;
+  { const actW = Math.min(1, reach); p.twistL = ARM_HANG.twistL * (1 - actW); p.twistR = ARM_HANG.twistR * (1 - actW); }
+  p.bob = 0.004 * Math.sin(t * 2.0) * (1 - bend);
+  p.gripL = 0.52 + 0.26 * reach; p.gripR = 0.52 + 0.26 * reach;
   return p;
 }
 
@@ -9836,6 +9870,7 @@ const MOCAP_TV_BASE = Object.assign({}, RESIDENT_ZERO, { hipL: -1.48, hipR: -1.4
 const WALK_CLIP_RATE = MOCAP_CLIPS.walk ? MOCAP_CLIPS.walk.rate : 1;
 function poseForAction(id, t) {
   if (id === 'bath_shower') return poseShower(t);
+  if (id === 'bath_pick') return posePickBasket(t);
   if (id === 'bath_shower_guest') return poseShower(t, true);
   if (id === 'bath_wash') return poseWash(t);
   if (id === 'bath_hang') return poseHang(t);
@@ -10593,7 +10628,7 @@ function updateMealFx(now) {
    - 洗澡后自动把换下的衣服装篮 → 拿去洗衣机开门装入 → 关门启动洗涤 → 取出湿衣 → 阳台晾衣架电动下降 → 逐件挂好 → 电动上升
    - 使用独立道具：脏衣篮 + 4 件可折叠/挂起的衣服 + 淋浴水幕/蒸汽 + 滚筒水花 + 冲水漩涡
    ============================================================ */
-const SHOWER_DUR = 12.8, WASH_DUR = 12.6, HANG_DUR = 13.2, TOILET_DUR = 6.4;
+const SHOWER_DUR = 11.75, WASH_DUR = 12.6, HANG_DUR = 13.2, TOILET_DUR = 6.4;
 const HANG_DROP = 0.62;
 const DAILY_GARMENTS = [
   { name: '粉色T恤', col: 0xf3a6bb, accent: 0xffe3ea, kind: 'tee',    hangX: -0.60, hangZ: -0.105 },
@@ -10601,7 +10636,8 @@ const DAILY_GARMENTS = [
   { name: '米白衬衫', col: 0xf5edda, accent: 0xffffff, kind: 'blouse', hangX: 0.20, hangZ: -0.105 },
   { name: '紫色短裙', col: 0xb9a6e2, accent: 0xeee6ff, kind: 'skirt',  hangX: 0.60, hangZ: 0.105 },
 ];
-const DAILY_BASKET_SHOWER = { x: X(2802), y: 0.050, z: Z(4242) };
+// 脏衣篮固定位置：主卫浴帘东侧、浴室柜南侧的空位（长边沿浴帘方向摆放，rot = π/2）
+const DAILY_BASKET_HOME = { x: X(3124), y: 0.004, z: Z(4034), rot: Math.PI / 2 };
 const DAILY_BASKET_WASH = { x: X(8400), y: 0.028, z: Z(1392) };
 const DAILY_BASKET_RACK = { x: X(7760), y: 0.028, z: Z(1195) };
 const daily = {
@@ -10707,6 +10743,7 @@ function buildDailyProps() {
     const g = DAILY_GARMENTS[i];
     const folded = makeFolded(g);
     folded.position.set(slots[i][0], slots[i][1], slots[i][2]); folded.rotation.y = slots[i][3];
+    folded.userData.basketY = slots[i][1]; folded.visible = false;
     basket.add(folded);
     // 滚筒里的衣服（同一组折叠衣服，挂在滚筒转子上随 X 轴翻滚）
     const drum = makeFolded(g);
@@ -10789,7 +10826,11 @@ function buildDailyProps() {
     }
     shower.drumBubbles = bubbles;
   }
-  return { basket, items, shower, showerGuest, flush, _lastDaily: null };
+  /* —— 脏衣篮平时就摆在主卫固定位置（空篮），洗澡脱衣时衣服一件件放进篮里，洗完拎去阳台 —— */
+  basket.position.set(DAILY_BASKET_HOME.x, DAILY_BASKET_HOME.y, DAILY_BASKET_HOME.z);
+  basket.rotation.y = DAILY_BASKET_HOME.rot;
+  basket.visible = true;
+  return { basket, items, shower, showerGuest, flush, _lastDaily: null, _homeInit: true };
 }
 const DAILY_PROPS = buildDailyProps();
 
@@ -10811,13 +10852,22 @@ function updateBathAttire() {
   setBathNaked(residentLL.rig, llNaked);
 }
 
+function placeBasketHome(P) {
+  P.basket.visible = true;
+  P.basket.position.set(DAILY_BASKET_HOME.x, DAILY_BASKET_HOME.y, DAILY_BASKET_HOME.z);
+  P.basket.rotation.y = DAILY_BASKET_HOME.rot;
+}
+function resetFoldedItem(it) {
+  it.folded.scale.setScalar(1);
+  const by = it.folded.userData.basketY; if (by != null) it.folded.position.y = by;
+}
 function resetDailyFx(clearHang) {
   const P = DAILY_PROPS; if (!P) return;
   setBathNaked(resident.rig, false); setBathNaked(residentLL.rig, false);
-  P.basket.visible = false;
+  placeBasketHome(P);          // 脏衣篮平时固定摆在主卫，空篮
   P._lastDaily = null;
   for (const it of P.items) {
-    it.folded.visible = true; it.drum.visible = false;
+    it.folded.visible = false; it.drum.visible = false; resetFoldedItem(it);
     if (clearHang) { it.hung.visible = false; it.hung.scale.setScalar(1); }
   }
   if (clearHang) for (let i = 0; i < daily.hung.length; i++) daily.hung[i] = false;
@@ -10887,12 +10937,13 @@ function updateDailyFx(now) {
   const st = sim.state, act = sim.action;
   const settleAct = (st === 'settle' && sim.settle) ? sim.settle.action : null;
   const cur = act || settleAct;
-  const isBath = cur === 'bath_shower' || cur === 'bath_wash' || cur === 'bath_hang';
+  const isBath = cur === 'bath_shower' || cur === 'bath_pick' || cur === 'bath_wash' || cur === 'bath_hang';
   const llGuestBath = llSim.action === 'bath_shower_guest' && (llSim.state === 'act' || llSim.state === 'settle');
   if (!isBath && cur !== 'toilet' && !llGuestBath) {
-    if (P._lastDaily) resetDailyFx(false);
+    if (P._lastDaily || !P._homeInit) { resetDailyFx(false); P._homeInit = true; }
     return;
   }
+  P._homeInit = true;
   P._lastDaily = cur;
   const inAct = st === 'act', dirUp = st === 'settle' && sim.settle && sim.settle.dir === 'up';
   const t = sim.t || 0;
@@ -10945,9 +10996,9 @@ function updateDailyFx(now) {
     P.flush.group.rotation.y += dt * 7.5 * (flushAmt > 0.02 ? 1 : 0);
   }
   if (toiletAct) {
-    P.basket.visible = false;
+    placeBasketHome(P);
     if (DAILY_FX.washer) { DAILY_FX.washer.doorPivot.rotation.y = 0; DAILY_FX.washer.ledMat.emissiveIntensity = 0; DAILY_FX.washer.drumG.rotation.x = 0; }
-    for (const it of P.items) { it.folded.visible = false; it.drum.visible = false; }
+    for (const it of P.items) { it.folded.visible = false; it.drum.visible = false; resetFoldedItem(it); }
     return;
   }
   P.flush.group.visible = false;
@@ -10970,21 +11021,39 @@ function updateDailyFx(now) {
 
   /* ---- 各个日常动作的衣物 / 篮子 / 晾衣架状态 ---- */
   if (cur === 'bath_shower') {
-    for (const it of P.items) { it.folded.visible = true; it.drum.visible = false; }
-    if (inAct) {
-      const floor = DAILY_BASKET_SHOWER;
-      if (t < 11.4) { P.basket.visible = true; setBasketLerp(floor, floor, 0, 0.32); }
-      else {
-        const k = mealKf(t, [[11.4, 0], [12.3, 1]]);
-        setBasketLerp(floor, carryB(), k, 0.32 * (1 - k));
-        P.basket.visible = true;
+    // 洗澡：脱衣瞬间起，换下的衣服一件件落进主卫脏衣篮；篮子固定在主卫标记位置，洗完由下一步 bath_pick 走到篮旁拎起
+    const dropT = [0.82, 0.98, 1.14, 1.30];
+    for (let i = 0; i < P.items.length; i++) {
+      const it = P.items[i]; it.drum.visible = false;
+      const d0 = dropT[i] != null ? dropT[i] : (0.82 + i * 0.16);
+      if (inAct) {
+        const kk = mealKf(t, [[d0, 0], [d0 + 0.30, 1]]);
+        it.folded.visible = t >= d0;
+        resetFoldedItem(it);
+        const by = it.folded.userData.basketY;
+        if (by != null) it.folded.position.y = by + (1 - kk) * 0.28;   // 从篮口上方落进篮里
+        it.folded.scale.setScalar(0.35 + 0.65 * kk);
+      } else if (dirUp) {
+        resetFoldedItem(it); it.folded.visible = true;                  // 洗完站起：脏衣服还在篮里
+      } else {
+        resetFoldedItem(it); it.folded.visible = false;                 // 走进淋浴间 / 准备阶段：空篮
       }
-    } else if (dirUp) { P.basket.visible = true; setBasketLerp(carryB(), carryB(), 0, 0); }
-    else P.basket.visible = false;
+    }
+    placeBasketHome(P);
+  } else if (cur === 'bath_pick') {
+    // 洗完澡走到浴帘外的脏衣篮前：弯腰 → 拎起篮子（随后跟着手去阳台洗衣机）
+    for (const it of P.items) { it.drum.visible = false; resetFoldedItem(it); it.folded.visible = true; }
+    P.basket.visible = true;
+    if (inAct) {
+      const k = mealKf(t, [[0.95, 0], [1.55, 1]]);
+      setBasketLerp(DAILY_BASKET_HOME, carryB(), k, DAILY_BASKET_HOME.rot * (1 - k));
+    } else if (dirUp) { setBasketLerp(carryB(), carryB(), 0, 0); }
+    else { placeBasketHome(P); }
   } else if (cur === 'bath_wash') {
     const loadT = [1.45, 1.95, 2.45, 2.95], unloadT = [10.35, 10.75, 11.15, 11.55];
     for (let i = 0; i < P.items.length; i++) {
       const it = P.items[i];
+      resetFoldedItem(it);
       if (inAct) {
         const loaded = t >= loadT[i] + 0.10;
         const back = t >= unloadT[i] + 0.20;
@@ -11006,6 +11075,7 @@ function updateDailyFx(now) {
     }
     for (let i = 0; i < P.items.length; i++) {
       const it = P.items[i], h = HANG_HOOKS[i];
+      resetFoldedItem(it);
       if (inAct && t >= h) daily.hung[i] = true;
       it.drum.visible = false;
       it.folded.visible = !daily.hung[i];
@@ -11023,6 +11093,10 @@ function updateDailyFx(now) {
     } else if (dirUp) {
       P.basket.visible = true; P.basket.position.set(DAILY_BASKET_RACK.x, DAILY_BASKET_RACK.y, DAILY_BASKET_RACK.z); P.basket.rotation.y = 0.3;
     } else { P.basket.visible = true; setBasketLerp(carryB(), carryB(), 0, 0); }
+  } else {
+    // 其他画面（如 LL 在次卫淋浴时 CC 闲着）：主卫脏衣篮始终留在原位，保持空篮
+    placeBasketHome(P);
+    for (let i = 0; i < P.items.length; i++) { const it = P.items[i]; it.drum.visible = false; resetFoldedItem(it); it.folded.visible = false; }
   }
 }
 
@@ -11058,7 +11132,7 @@ function startBathChain() {
   hideResidentProps(); resetMeal(); setDiningChairSlide(0);
   resetDailyFx(true);   // 新一轮洗澡：清掉上一轮晾在阳台的衣服，重新开始
   meal.active = false;
-  sim.chain = ['bath_wash', 'bath_hang'];
+  sim.chain = ['bath_pick', 'bath_wash', 'bath_hang'];
   sim.thought = RESIDENT_ACTIONS.bath.thought;
   startAction('bath_shower', true);
 }
@@ -11440,7 +11514,8 @@ function finishAction() {
   if (sim.chain && sim.chain.length) {
     if (id === 'meal_stove') meal.panDirty = true;
     const nextId = sim.chain.shift();
-    if (id === 'bath_shower') sim.thought = '洗好啦，把换下的衣服拿去洗衣机洗';
+    if (id === 'bath_shower') sim.thought = '洗好啦，去把脏衣篮里的衣服拿去洗衣机洗';
+    else if (id === 'bath_pick') sim.thought = '拎着脏衣篮，拿去阳台洗衣机洗';
     else if (id === 'bath_wash') sim.thought = '洗好了，拿去阳台晾衣架上晾起来';
     else sim.thought = mealStepThought(id, nextId);
     beginSettleUp(() => startAction(nextId, true));
@@ -12145,7 +12220,7 @@ const LL_ZONE_OF = {
   call_talk: 'call', chat: 'call',
   eat: 'dining', read_chair: 'dining', meal_table_eat: 'dining',
   cook: 'kitchen', meal_fridge: 'kitchen', meal_oven: 'kitchen', meal_stove: 'kitchen', meal_take: 'kitchen', meal_dish: 'kitchen',
-  bath_shower: 'bath', bath_shower_guest: 'guest_bath', toilet: 'bath', bath_wash: 'balcony', bath_hang: 'balcony',
+  bath_shower: 'bath', bath_pick: 'bath', bath_shower_guest: 'guest_bath', toilet: 'bath', bath_wash: 'balcony', bath_hang: 'balcony',
   toilet_guest: 'guest_bath', dry_wash: 'dry', closet_shop: 'closet',
 };
 const LL_ACTIVITIES = [
@@ -12161,6 +12236,7 @@ const LL_NODE_ZONE = {
   chat_stand: 'call', chat_ll_stand: 'call', eat_ll_stand: 'dining',
   second_door: 'second', second_entry: 'second', second_east: 'second', second_ne: 'second', second_bedside: 'second', second_window: 'second',
   dry_door: 'dry', dry_hall: 'dry', dry_wash_stand: 'dry',
+  basket_stand: 'bath', shower_gate: 'bath', shower_stand: 'bath', bath_aisle: 'bath', bath_mid: 'bath', bath_door: 'bath',
   guest_bath_door: 'guest_bath', guest_toilet_stand: 'guest_bath', guest_shower_gate: 'guest_bath', guest_shower_stand: 'guest_bath',
   closet_door: 'closet', closet_aisle: 'closet', closet_stand: 'closet',
 };
