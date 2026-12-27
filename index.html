@@ -2403,7 +2403,7 @@ wall(8910.4, 9031.0, 1457.9, 3503.2);                              // 东墙上�
 // —— 生活阳台（三面一整面落地玻璃幕窗）
 wall(8910.4, 9031.0, 769.4, 1457.9, [{ a: 775.0, b: 1452.0, kind: 'win', sill: 0.02, head: 2.2 }]);
 wall(6719.3, 8990.8, 729.2, 809.6, [{ a: 6730.0, b: 8980.0, kind: 'win', sill: 0.02, head: 2.2 }]);
-wall(6719.3, 6799.7, 729.2, 1457.9, [{ a: 740.0, b: 1452.0, kind: 'win', sill: 0.02, head: 2.2 }]);
+wall(6719.3, 6799.7, 729.2, 1457.9);                               // 阳台西端实墙（通顶洗衣柜背墙，原落地窗由柜体铺满）
 wall(6799.7, 8910.4, 1457.9, 1578.5, [
   { a: 7141.4, b: 8533.4, kind: 'door' },                          // 阳台门洞（无玻璃移门，开敞）
 ]);
@@ -5187,36 +5187,112 @@ CYL(7510, 5665, 12, 0.03, M(PAL.brass, { r: 0.4, m: 0.7 }), 0.92, 12);
 
 /* ================= 生活阳台 ================= */
 {
-  // 洗衣柜 + 水槽（右端上部）
-  B(8533.4, 830, 8895.4, 1150, 0.86, M(0xeef0f1, { r: 0.7 }), 0.02);
-  B(8530, 826, 8895.4, 1152, 0.04, matWhite, 0.88);
-  B(8558.6, 947.4, 8759.6, 1148.6, 0.07, M(0xffffff, { r: 0.35 }), 0.885);
-  CYL(8800, 1050, 11, 0.24, matFrame, 0.925, 14);
-  // 洗衣机（右端下部，滚筒朝西；门可向西外开、滚筒可转、带运行指示灯，供洗澡后的洗衣动作驱动）
-  const washM = M(0xe3e6e9, { r: 0.4, m: 0.2 });
-  B(8533.4, 1160, 8895.4, 1412.7, 0.86, washM, 0.02);
-  const wFrontX = X(8533.4), wCz = Z(1286), wCy = 0.47;
-  // 深色滚筒内腔（朝西的圆面）
-  const cavity = new THREE.Mesh(new THREE.CylinderGeometry(0.192, 0.192, 0.02, 30),
-    new THREE.MeshStandardMaterial({ color: 0x6f7d89, roughness: 0.38, metalness: 0.42 }));
-  cavity.rotation.z = Math.PI / 2; cavity.position.set(wFrontX - 0.018, wCy, wCz); scene.add(cavity);
-  // 滚筒转子（衣物/水花挂在这里，绕 X 轴转）
-  const drumG = new THREE.Group(); drumG.position.set(wFrontX - 0.052, wCy, wCz); scene.add(drumG);
-  // 银色门圈（固定）
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.225, 0.026, 12, 36), M(0xb9bfc5, { r: 0.35, m: 0.6 }));
-  ring.rotation.y = Math.PI / 2; ring.position.set(wFrontX - 0.070, wCy, wCz); scene.add(ring);
-  // 玻璃门：左侧铰链，绕 Y 轴向西外开（负角为开）
-  const doorPivot = new THREE.Group(); doorPivot.position.set(wFrontX - 0.076, wCy, wCz - 0.215); scene.add(doorPivot);
-  const doorGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.020, 32),
-    new THREE.MeshStandardMaterial({ color: 0x314654, roughness: 0.16, metalness: 0.3, transparent: true, opacity: 0.62, emissive: 0x22323f, emissiveIntensity: 0.35 }));
-  doorGlass.rotation.z = Math.PI / 2; doorGlass.position.set(0, 0, 0.215); doorPivot.add(doorGlass);
-  const doorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.012, 20), M(0x9aa6b0, { r: 0.3, m: 0.5 }));
-  doorHub.rotation.z = Math.PI / 2; doorHub.position.set(-0.012, 0, 0.215); doorPivot.add(doorHub);
-  B(8531.6, 1170, 8537, 1400, 0.03, M(0xb8bfc6, { r: 0.3, m: 0.5 }), 0.80); // 控制面板
-  const ledMat = new THREE.MeshStandardMaterial({ color: 0x33424a, emissive: 0x55e6ff, emissiveIntensity: 0, roughness: 0.4 });
-  const led = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.012, 12), ledMat);
-  led.rotation.z = Math.PI / 2; led.position.set(wFrontX - 0.006, 0.82, Z(1228)); scene.add(led);
-  DAILY_FX.washer = { frontX: wFrontX, cy: wCy, cz: wCz, doorPivot, drumG, ledMat };
+  /* —— 阳台西端通顶洗衣柜（参考图2：科派定制 1340宽×2670高×690深） ——
+     背靠西墙、面朝东：顶封板 + 上部双开门 + 中部双开放格 + 下部并排嵌入洗衣机/烘干机（参考图3）。
+     原东端洗衣柜+水槽取消；洗衣机门可向东外开、滚筒可转、带运行指示灯，供洗澡后的洗衣动作驱动。 */
+  const CAB_W = 1.34, CAB_H = 2.67, CAB_D = 0.69;
+  const cabMat  = new THREE.MeshStandardMaterial({ color: 0xf0ebde, roughness: 0.62, metalness: 0.02 });
+  const cabDoor = new THREE.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.56, metalness: 0.02 });
+  const cabIn   = new THREE.MeshStandardMaterial({ color: 0xe7dfd0, roughness: 0.74, metalness: 0.02 });
+  const cabSeam = new THREE.MeshStandardMaterial({ color: 0xb4ab9a, roughness: 0.72, metalness: 0.02 });
+  const cabBackX = X(6799.7), cabCz = Z(1133.75);
+  const cab = new THREE.Group(); cab.position.set(cabBackX, 0, cabCz); scene.add(cab);
+  const cbox = (w, h, d, mat, x, y, z, cast = true) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; cab.add(m); return m;
+  };
+
+  // 柜体骨架：背板 / 左右侧板 / 顶板 / 中竖隔板
+  cbox(0.02, CAB_H, CAB_W, cabMat, 0.01, CAB_H / 2, 0);
+  cbox(CAB_D, CAB_H, 0.02, cabMat, CAB_D / 2, CAB_H / 2, -CAB_W / 2 + 0.01);
+  cbox(CAB_D, CAB_H, 0.02, cabMat, CAB_D / 2, CAB_H / 2,  CAB_W / 2 - 0.01);
+  cbox(CAB_D, 0.02, CAB_W, cabMat, CAB_D / 2, CAB_H - 0.01, 0);
+  cbox(CAB_D - 0.04, CAB_H - 0.04, 0.02, cabMat, CAB_D / 2 - 0.01, CAB_H / 2, 0);
+  // 分层：下段 0～0.92 嵌机器；中段 0.92～1.66 双开放格；上段 1.66～2.54 双开门；顶封板 2.54～2.67
+  const LOWER_H = 0.92, MID_Y0 = 0.92, MID_Y1 = 1.66, UP_Y0 = 1.66, UP_Y1 = 2.54;
+  cbox(CAB_D - 0.03, 0.02, CAB_W - 0.04, cabMat, CAB_D / 2, 0.01, 0);
+  cbox(CAB_D - 0.03, 0.032, CAB_W - 0.04, cabMat, CAB_D / 2, LOWER_H - 0.016, 0);
+  cbox(CAB_D - 0.03, 0.03, CAB_W - 0.04, cabMat, CAB_D / 2, MID_Y1 - 0.015, 0);
+  // 中部双开放格内衬（稍深暖米色，显出内凹进深）
+  cbox(0.015, MID_Y1 - MID_Y0 - 0.032, CAB_W - 0.06, cabIn, 0.034, (MID_Y0 + MID_Y1) / 2, 0, false);
+  // 开放格上下台面前沿（盖住板材断面）
+  cbox(0.018, 0.032, CAB_W - 0.04, cabDoor, CAB_D - 0.009, LOWER_H - 0.016, 0);
+  cbox(0.018, 0.03, CAB_W - 0.04, cabDoor, CAB_D - 0.009, MID_Y1 - 0.015, 0);
+  // 顶封板 + 细缝
+  cbox(0.018, CAB_H - UP_Y1, CAB_W - 0.04, cabDoor, CAB_D - 0.009, (UP_Y1 + CAB_H) / 2, 0);
+  cbox(0.004, 0.004, CAB_W - 0.04, cabSeam, CAB_D - 0.012, UP_Y1 - 0.002, 0, false);
+  // 上部双开门（平板无拉手，中间 4mm 细缝，参考图2）
+  const UD_W = (CAB_W - 0.04 - 0.004) / 2, UD_H = UP_Y1 - UP_Y0 - 0.012;
+  for (const s of [-1, 1]) cbox(0.02, UD_H, UD_W, cabDoor, CAB_D - 0.010, (UP_Y0 + UP_Y1) / 2, s * (UD_W / 2 + 0.002));
+  cbox(0.012, UD_H, 0.004, cabSeam, CAB_D - 0.026, (UP_Y0 + UP_Y1) / 2, 0, false);
+  cbox(0.012, 0.004, CAB_W - 0.04, cabSeam, CAB_D - 0.026, UP_Y0 + 0.006, 0, false);
+
+  /* —— 图3 同款白色滚筒洗衣机（南侧格） + 烘干机（北侧格），并排嵌入下段 —— */
+  const mach = { zW: 0.33, zD: -0.33, y0: 0.04, h: 0.84, w: 0.60, d: 0.60, xFront: 0.672 };
+  const buildLaundryMachine = (zc, isWasher) => {
+    const mg = new THREE.Group(); cab.add(mg);
+    const fx = mach.xFront;
+    const frontMat = new THREE.MeshStandardMaterial({ color: 0xfbfbf8, roughness: 0.36, metalness: 0.12 });
+    const topMat   = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.42, metalness: 0.12 });
+    const sideMat  = new THREE.MeshStandardMaterial({ color: 0xe1e2e0, roughness: 0.48, metalness: 0.22 });
+    const trimMat  = new THREE.MeshStandardMaterial({ color: 0xf1f1ed, roughness: 0.38, metalness: 0.14 });
+    const darkMat  = new THREE.MeshStandardMaterial({ color: 0x6f7478, roughness: 0.48, metalness: 0.25 });
+    const gasketMat = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.55, metalness: 0.20 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdce0e3, roughness: 0.18, metalness: 0.85 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x10161c, roughness: 0.10, metalness: 0.46, transparent: true, opacity: 0.68, emissive: 0x0a1118, emissiveIntensity: 0.28 });
+    const cavityMat = new THREE.MeshStandardMaterial({ color: 0x1b242c, roughness: 0.36, metalness: 0.44 });
+    const pMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.30, metalness: 0.10 });
+    // 机身（正面/顶面亮白，侧面浅灰）
+    const body = new THREE.Mesh(new THREE.BoxGeometry(mach.d, mach.h, mach.w),
+      [frontMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    body.position.set(fx - mach.d / 2, mach.y0 + mach.h / 2, zc);
+    body.castShadow = true; body.receiveShadow = true; mg.add(body);
+    // 正面门板（微凸，四周留细阴影缝）
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.012, mach.h - 0.032, mach.w - 0.03), pMat);
+    panel.position.set(fx + 0.004, mach.y0 + mach.h / 2, zc); panel.castShadow = true; mg.add(panel);
+    // 顶部控制带 + 分缝线 + 左上小标牌 + 右侧旋钮（干净白灰面板，贴图3）
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.050, mach.w - 0.045), trimMat);
+    strip.position.set(fx + 0.008, mach.y0 + mach.h - 0.060, zc); mg.add(strip);
+    const seamLine = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.0025, mach.w - 0.055), darkMat);
+    seamLine.position.set(fx + 0.009, mach.y0 + mach.h - 0.094, zc); mg.add(seamLine);
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.010, 0.046), darkMat);
+    badge.position.set(fx + 0.011, mach.y0 + mach.h - 0.060, zc + 0.195); mg.add(badge);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.008, 20), trimMat);
+    knob.rotation.z = Math.PI / 2; knob.position.set(fx + 0.014, mach.y0 + mach.h - 0.060, zc - 0.195); mg.add(knob);
+    if (isWasher) {
+      // 图3 左侧洗衣机左下角浅蓝能效贴
+      const sticker = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.060, 0.040),
+        new THREE.MeshStandardMaterial({ color: 0xa9c9e2, roughness: 0.5, metalness: 0.05 }));
+      sticker.position.set(fx + 0.012, mach.y0 + 0.115, zc + 0.205); mg.add(sticker);
+    }
+    // 圆形滚筒口：细黑胶圈（固定） + 深色内腔 + 可开玻璃门（向东外开）
+    const dy = 0.455, dr = 0.198;
+    const gasket = new THREE.Mesh(new THREE.TorusGeometry(0.211, 0.012, 14, 40), gasketMat);
+    gasket.rotation.y = Math.PI / 2; gasket.position.set(fx + 0.034, dy, zc); mg.add(gasket);
+    const cavity = new THREE.Mesh(new THREE.CylinderGeometry(dr, dr, 0.010, 36), cavityMat);
+    cavity.rotation.z = Math.PI / 2; cavity.position.set(fx + 0.012, dy, zc); mg.add(cavity);
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(fx + 0.042, dy, zc + 0.214); mg.add(doorPivot);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.0085, 12, 40), chromeMat);
+    ring.rotation.y = Math.PI / 2; ring.position.set(-0.003, 0, -0.214); doorPivot.add(ring);
+    const innerLip = new THREE.Mesh(new THREE.TorusGeometry(0.190, 0.0035, 8, 36), gasketMat);
+    innerLip.rotation.y = Math.PI / 2; innerLip.position.set(0.001, 0, -0.214); doorPivot.add(innerLip);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(dr, dr, 0.014, 36), glassMat);
+    glass.rotation.z = Math.PI / 2; glass.position.set(0, 0, -0.214); doorPivot.add(glass);
+    // 滚筒转子（衣物 / 水花挂在这里，绕 X 轴转）
+    const drumG = new THREE.Group(); drumG.position.set(fx + 0.030, dy, zc); mg.add(drumG);
+    // 洗衣机运行指示灯（在右侧旋钮中心；烘干机不亮）
+    let ledMat = null;
+    if (isWasher) {
+      ledMat = new THREE.MeshStandardMaterial({ color: 0x33424a, emissive: 0x55e6ff, emissiveIntensity: 0, roughness: 0.4 });
+      const led = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.007, 12), ledMat);
+      led.rotation.z = Math.PI / 2; led.position.set(fx + 0.021, mach.y0 + mach.h - 0.060, zc - 0.195); mg.add(led);
+    }
+    return { doorPivot, drumG, ledMat };
+  };
+  const wM = buildLaundryMachine(mach.zW, true);
+  buildLaundryMachine(mach.zD, false);
+  DAILY_FX.washer = { frontX: cabBackX + mach.xFront, cy: 0.455, cz: cabCz + mach.zW, doorPivot: wM.doorPivot, drumG: wM.drumG, ledMat: wM.ledMat };
 }
 
 
@@ -5271,7 +5347,7 @@ const roomLabels = [
 ];
 const featLabels = [
   ['洗碗机', 5300, 4466, 2.00], ['冰箱', 5152, 4809, 2.08], ['岛台·餐桌', 6415, 4331, 1.24],
-  ['洗衣机', 8714, 1286, 1.10],
+  ['洗衣机', 7188, 1300, 1.05],
 ];
 roomLabels.forEach(l => makeLabel(l[0], l[1], l[2], l[3], 'room'));
 featLabels.forEach(l => makeLabel(l[0], l[1], l[2], l[3], 'feat'));
@@ -6428,8 +6504,8 @@ const RESIDENT_SPOTS = {
     pose: { x: 4700, y: 1975, yaw: Math.PI, rootY: 0 },                          // 站到花洒下，面朝北
   },
   bath_wash: {
-    label: '洗衣机', stand: { x: 8365, y: 1286, yaw: Math.PI / 2 },            // 生活阳台洗衣机前，朝东（滚筒朝西）
-    pose: { x: 8365, y: 1286, yaw: Math.PI / 2, rootY: 0 },
+    label: '洗衣机', stand: { x: 7325, y: 1300, yaw: -Math.PI / 2 },           // 阳台西端洗衣柜前（南侧洗衣机正前方），朝西面对滚筒
+    pose: { x: 7325, y: 1300, yaw: -Math.PI / 2, rootY: 0 },
   },
   bath_hang: {
     label: '生活阳台晾衣架', stand: { x: 7830, y: 1275, yaw: Math.PI },       // 小米电动晾衣架南侧，朝北
@@ -6583,7 +6659,7 @@ const RESIDENT_NODES = {
   balcony_door: [7830, 1650],
   balcony_center: [7830, 1330],
   balcony_rack_stand: [7830, 1275],
-  balcony_washer_stand: [8365, 1286],
+  balcony_washer_stand: [7325, 1300],
   /* —— 次卧（门 → 室内 → 床边 / 东侧过道 → 北飘窗） —— */
   second_door:    [3975, 3510],
   second_entry:   [4090, 3090],
@@ -10638,7 +10714,7 @@ const DAILY_GARMENTS = [
 ];
 // 脏衣篮固定位置：主卫浴帘东侧、浴室柜南侧的空位（长边沿浴帘方向摆放，rot = π/2）
 const DAILY_BASKET_HOME = { x: X(3124), y: 0.004, z: Z(4034), rot: Math.PI / 2 };
-const DAILY_BASKET_WASH = { x: X(8400), y: 0.028, z: Z(1392) };
+const DAILY_BASKET_WASH = { x: X(7365), y: 0.028, z: Z(1372) };
 const DAILY_BASKET_RACK = { x: X(7760), y: 0.028, z: Z(1195) };
 const daily = {
   autoReadyAt: performance.now() + 18000,
@@ -11064,9 +11140,9 @@ function updateDailyFx(now) {
     if (inAct) {
       P.basket.visible = true;
       const cb = carryB();
-      if (t < 0.7) setBasketLerp(cb, DAILY_BASKET_WASH, mealKf(t, [[0, 0], [0.7, 1]]), 0.35);
-      else if (t < 12.0) { P.basket.position.set(DAILY_BASKET_WASH.x, DAILY_BASKET_WASH.y, DAILY_BASKET_WASH.z); P.basket.rotation.y = 0.35; }
-      else { const k = mealKf(t, [[12.0, 0], [12.55, 1]]); setBasketLerp(DAILY_BASKET_WASH, cb, k, 0.35 * (1 - k)); }
+      if (t < 0.7) setBasketLerp(cb, DAILY_BASKET_WASH, mealKf(t, [[0, 0], [0.7, 1]]), 0.08);
+      else if (t < 12.0) { P.basket.position.set(DAILY_BASKET_WASH.x, DAILY_BASKET_WASH.y, DAILY_BASKET_WASH.z); P.basket.rotation.y = 0.08; }
+      else { const k = mealKf(t, [[12.0, 0], [12.55, 1]]); setBasketLerp(DAILY_BASKET_WASH, cb, k, 0.08 * (1 - k)); }
     } else { P.basket.visible = true; setBasketLerp(carryB(), carryB(), 0, 0); }
   } else if (cur === 'bath_hang') {
     if (DAILY_FX.rack) {
@@ -11210,7 +11286,7 @@ const residentHots = [];
   addHot('meal', 4975.4, 4620, 5281, 5020, 1.60);           // 冰箱 → 做饭吃饭整条动作链
   addHot('bath', 2497.9, 3674.1, 2994, 4665, 1.55);        // 主卫淋浴区 → 洗澡→洗衣→晾衣整条链
   addHot('toilet', 3237, 4532, 3491, 4669, 0.88);           // 主卫马桶
-  addHot('bath', 8533.4, 1160, 8895.4, 1412.7, 0.88);       // 生活阳台洗衣机 → 洗澡洗衣晾衣链
+  addHot('bath', 6799.7, 795.7, 7147.7, 1471.7, 2.67);      // 阳台西端通顶洗衣柜（洗衣机/烘干机） → 洗澡洗衣晾衣链
   addHot('second_nap', 3015.5, 1995.6, 3995.5, 2749.5, 0.86);   // 次卧床 → 次卧小憩
   addHot('toilet_guest', 4770, 2270, 5206.7, 2600, 0.86);       // 次卫马桶
   addHot('dry_wash', 4900, 2770, 5206.7, 3450, 0.96);           // 干区洗手台 → 干区洗手
