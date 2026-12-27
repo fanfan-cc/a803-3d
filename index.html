@@ -9189,12 +9189,12 @@ function poseChatBase(t, who) {
   const talk = Math.sin(t * 3.1 + ph);              // 说话时的点头节奏
   const hand = 0.5 + 0.5 * Math.sin(t * 1.3 + ph * 1.4);   // 0~1 慢慢抬手比划
   if (who === 'll') {
-    const g = hand * (0.30 + 0.70 * Math.max(0, talk));      // 比划幅度：垂臂→胸前抬手，和打电话手势同一套轴向
+    const g = hand * (0.30 + 0.70 * Math.max(0, talk));      // 比划幅度：垂臂→胸前抬手（UBC 实测：手落在身前胸口，不再绕到身后）
     return { spineX: 0.02 + 0.018 * br, spineY: 0.10 * Math.sin(t * 0.8 + ph), spineZ: 0.045 * Math.sin(t * 0.95 + ph),
       headX: 0.02 + 0.055 * talk, headY: 0.14 * Math.sin(t * 1.15 + ph), headZ: 0.065 * Math.sin(t * 1.6 + ph),
       hipL: -0.03, hipR: 0.02, hipLz: 0.04, hipRz: -0.05, kneeL: 0.04 + 0.02 * br, kneeR: 0.03,
-      armLx: ARM_HANG.armLx + 0.62 * g + 0.02 * hand, armLz: ARM_HANG.armLz + 0.24 * g,
-      elbowL: ARM_HANG.elbowL + 0.85 * g + 0.08 * Math.sin(t * 2.2 + ph), twistL: ARM_HANG.twistL * (1 - 0.6 * g),
+      armLx: ARM_HANG.armLx + 0.12 * g + 0.02 * hand, armLz: ARM_HANG.armLz - 0.96 * g,
+      elbowL: ARM_HANG.elbowL + 1.49 * g + 0.08 * g * Math.sin(t * 2.2 + ph), twistL: ARM_HANG.twistL - 0.90 * g,
       armRx: ARM_HANG.armRx + 0.012 * br, armRz: ARM_HANG.armRz, elbowR: ARM_HANG.elbowR + 0.02 * br, twistR: ARM_HANG.twistR,
       bob: 0.006 * br };
   }
@@ -9203,8 +9203,8 @@ function poseChatBase(t, who) {
     headX: 0.02 + 0.055 * talk, headY: 0.14 * Math.sin(t * 1.2 + ph), headZ: 0.065 * Math.sin(t * 1.55 + ph),
     hipL: -0.02, hipR: 0.03, hipLz: 0.05, hipRz: -0.04, kneeL: 0.03, kneeR: 0.04 + 0.02 * br,
     armLx: ARM_HANG.armLx + 0.012 * br, armLz: ARM_HANG.armLz, elbowL: ARM_HANG.elbowL + 0.02 * br, twistL: ARM_HANG.twistL,
-    armRx: ARM_HANG.armRx + 0.62 * g + 0.02 * hand, armRz: ARM_HANG.armRz - 0.24 * g,
-    elbowR: ARM_HANG.elbowR + 0.85 * g + 0.08 * Math.sin(t * 2.2 + ph), twistR: ARM_HANG.twistR * (1 - 0.6 * g),
+    armRx: ARM_HANG.armRx - 0.10 * g, armRz: ARM_HANG.armRz - 0.14 * g,
+    elbowR: ARM_HANG.elbowR - 1.91 * g - 0.08 * g * Math.sin(t * 2.2 + ph), twistR: ARM_HANG.twistR + 0.90 * g,
     bob: 0.006 * br };
 }
 
@@ -11857,7 +11857,24 @@ function buildInteractSchedules(type, dur) {
   interact.fxEvents = fx.sort((a, b) => a.t - b.t);
 }
 
-/* —— 开心手势姿态叠加：在基础姿态上平滑混入手臂/头/身体动作 —— */
+/* —— 开心手势姿态叠加：在基础姿态上平滑混入手势（UBC 骨架实测校准） ——
+   手臂基准 [x, z, elbow, twist]，全部按 UBC 手骨世界坐标校验过：
+   举手：R 骨（画面左臂）举到头侧上方；L 骨（画面右臂）举过头顶
+   胸前：手在胸前中线、身体前方（正面 z 比骨盆更靠前），不再朝后或向侧面摊开 */
+const GESTURE_ARM = {
+  waveR: [2.16, -0.08, -0.08, 0.60],
+  waveL: [3.15, -0.10, 1.00, -0.50],
+  overR: [2.50, 0.15, 0.25, -0.50],
+  overL: [3.10, -0.10, 0.90, -0.50],
+  chestL: [0.16, -0.80, 1.52, -0.40],
+  chestR: [-0.20, -0.50, -2.06, -0.60],
+  clapOpenL: [-0.50, -1.02, 1.20, -0.80],
+  clapOpenR: [0.36, -0.84, -1.50, -0.80],
+  heartL: [0.30, -0.80, 1.64, 0.60],
+  heartR: [-0.20, -0.50, -2.06, -0.60],
+  faceR: [-0.06, -0.50, -1.88, 0.40],
+  highfiveR: [-2.00, -0.60, -0.80, 0.40],
+};
 function poseApplyGesture(base, g, who, clock) {
   if (!g) return base;
   const fadeIn = 0.26, fadeOut = 0.30;
@@ -11866,64 +11883,68 @@ function poseApplyGesture(base, g, who, clock) {
   const o = Object.assign({}, RESIDENT_ZERO, base);
   const t = g.gt + (g.start || 0) * 1.3, ph = (g.start || 0) * 1.7 + (who === 'll' ? 1.1 : 0);
   const set = (key, val) => {
-    const cur = (o[key] !== undefined) ? o[key] : RESIDENT_ZERO[key];
+    const cur = (o[key] !== undefined) ? o[key] : (RESIDENT_ZERO[key] !== undefined ? RESIDENT_ZERO[key] : 0);
     o[key] = cur + (val - cur) * k;
   };
   const baseOf = (key) => (base && base[key] !== undefined) ? base[key] : RESIDENT_ZERO[key];
+  const keysL = ['armLx', 'armLz', 'elbowL', 'twistL'], keysR = ['armRx', 'armRz', 'elbowR', 'twistR'];
+  const mixArm = (keys, a, b, u) => {
+    for (let i = 0; i < 4; i++) { const v = (b ? a[i] + (b[i] - a[i]) * u : a[i]); set(keys[i], v); }
+  };
   if (g.id === 'wave') {
-    const sw = Math.sin(t * 7.2 + ph);
-    const arm = who === 'll' ? 'L' : 'R';
-    if (arm === 'R') {
-      set('armRx', 2.16 + 0.05 * sw); set('armRz', 0.34 + 0.34 * sw); set('elbowR', 0.22 + 0.30 * sw);
+    // 挥手：一只手举到头侧上方小幅摆动，另一只手保持基础姿态
+    const sw = Math.sin(t * 6.9 + ph), sw2 = Math.sin(t * 3.45 + ph);
+    if (who === 'll') {
+      mixArm(keysL, [GESTURE_ARM.waveL[0] + 0.07 * sw, GESTURE_ARM.waveL[1] + 0.15 * sw2, GESTURE_ARM.waveL[2] + 0.08 * sw, GESTURE_ARM.waveL[3]]);
     } else {
-      set('armLx', 2.16 + 0.05 * sw); set('armLz', 0.34 + 0.34 * sw); set('elbowL', 0.22 + 0.30 * sw);
+      mixArm(keysR, [GESTURE_ARM.waveR[0] + 0.07 * sw, GESTURE_ARM.waveR[1] + 0.15 * sw2, GESTURE_ARM.waveR[2] + 0.08 * sw, GESTURE_ARM.waveR[3]]);
     }
-    set('spineX', 0.02 + 0.02 * Math.sin(t * 2.1)); set('spineZ', 0.06 * sw);
-    set('headX', -0.02); set('headY', who === 'cc' ? 0.14 : -0.14); set('headZ', 0.10 * sw);
-    set('bob', 0.016 * Math.abs(Math.sin(t * 6.0)));
+    set('spineX', 0.02 + 0.02 * Math.sin(t * 2.1)); set('spineZ', 0.05 * sw);
+    set('headX', -0.02); set('headY', who === 'cc' ? 0.12 : -0.12); set('headZ', 0.08 * sw);
+    set('bob', 0.016 * Math.abs(sw));
   } else if (g.id === 'cheer') {
-    const sw = Math.sin(t * 6.4 + ph), sw2 = Math.cos(t * 6.4 + ph);
-    set('armLx', 2.22 + 0.13 * sw); set('armRx', 2.22 - 0.13 * sw);
-    set('armLz', -0.26 - 0.16 * sw2); set('armRz', 0.26 + 0.16 * sw2);
-    set('elbowL', 0.22 + 0.18 * sw); set('elbowR', 0.22 - 0.18 * sw);
-    set('spineX', -0.04); set('spineZ', 0.07 * sw); set('headX', -0.10); set('headZ', 0.07 * sw);
-    set('bob', 0.035 * Math.abs(sw));
+    // 欢呼：双臂高举过头顶（双手在头顶两侧上方），随节拍轻摆
+    const sw = Math.sin(t * 6.2 + ph), sw2 = Math.cos(t * 6.2 + ph);
+    mixArm(keysL, [GESTURE_ARM.overL[0] + 0.08 * sw, GESTURE_ARM.overL[1] - 0.07 * sw2, GESTURE_ARM.overL[2] + 0.08 * sw, GESTURE_ARM.overL[3]]);
+    mixArm(keysR, [GESTURE_ARM.overR[0] - 0.08 * sw, GESTURE_ARM.overR[1] + 0.07 * sw2, GESTURE_ARM.overR[2] - 0.08 * sw, GESTURE_ARM.overR[3]]);
+    set('spineX', -0.03); set('spineZ', 0.06 * sw); set('headX', -0.08); set('headZ', 0.06 * sw);
+    set('bob', 0.032 * Math.abs(sw));
   } else if (g.id === 'clap') {
-    // 拍手：两臂前抬、双手在胸前中线合拢再分开（ux 0=张开 1=合拢）
-    const ux = 0.5 + 0.5 * Math.sin(t * 11 + ph);
-    set('armLx', 0.70 + 0.20 * ux); set('armLz', -0.10 + 0.60 * ux); set('elbowL', 1.70 + 0.10 * ux);
-    set('armRx', 0.50 - 0.40 * ux); set('armRz', -1.20 - 0.80 * ux); set('elbowR', 1.45);
-    set('spineX', 0.03 + 0.03 * ux); set('headX', 0.05); set('headZ', 0.05 * (0.5 - ux));
+    // 拍手：双手在胸前中线合拢（ux=1）再分开（ux=0），全程在身前
+    const ux = 0.5 + 0.5 * Math.sin(t * 10 + ph);
+    mixArm(keysL, GESTURE_ARM.clapOpenL, GESTURE_ARM.chestL, ux);
+    mixArm(keysR, GESTURE_ARM.clapOpenR, GESTURE_ARM.chestR, ux);
+    set('spineX', 0.02 + 0.025 * ux); set('headX', 0.03); set('headZ', 0.04 * (0.5 - ux));
     set('bob', 0.012 * ux);
   } else if (g.id === 'heart') {
-    // 比心：双手在胸前合拢托心，歪头轻晃
-    const sw = Math.sin(t * 3.0 + ph);
-    set('armLx', 0.95 + 0.02 * sw); set('armLz', 0.50 + 0.04 * sw); set('elbowL', 1.85 + 0.04 * sw);
-    set('armRx', 0.12); set('armRz', -1.95 - 0.04 * sw); set('elbowR', 1.50 - 0.04 * sw);
-    set('headX', 0.12); set('headZ', 0.16 + 0.04 * sw); set('spineZ', 0.07 * sw);
-    set('bob', 0.018 * Math.abs(Math.sin(t * 3.0 + ph)));
+    // 比心：双手合叠在胸前心口，歪头轻晃
+    const sw = Math.sin(t * 2.9 + ph);
+    mixArm(keysL, [GESTURE_ARM.heartL[0] + 0.015 * sw, GESTURE_ARM.heartL[1] + 0.025 * sw, GESTURE_ARM.heartL[2] + 0.02 * sw, GESTURE_ARM.heartL[3]]);
+    mixArm(keysR, [GESTURE_ARM.heartR[0] - 0.015 * sw, GESTURE_ARM.heartR[1] + 0.025 * sw, GESTURE_ARM.heartR[2] - 0.02 * sw, GESTURE_ARM.heartR[3]]);
+    set('headX', 0.08); set('headZ', 0.15 + 0.04 * sw); set('spineZ', 0.05 * sw);
+    set('bob', 0.015 * Math.abs(Math.sin(t * 2.9 + ph)));
   } else if (g.id === 'laugh') {
-    // 大笑：左手捂在腹前、右手抬到脸旁，身体后仰发颤
+    // 大笑：一手抚在胸口、一手在腹前，身体后仰发颤
     const sh = Math.sin(t * 8.2 + ph), sh2 = Math.sin(t * 8.2 + ph + 0.8);
-    set('spineX', -0.14 + 0.06 * sh); set('spineZ', 0.04 * sh2);
-    set('headX', -0.18 + 0.08 * sh); set('headZ', 0.08 * sh2); set('headY', 0.06 * sh);
-    set('armRx', -1.02 + 0.05 * sh); set('armRz', 0.28); set('elbowR', -1.42 - 0.10 * sh);
-    set('armLx', 0.20 + 0.03 * sh2); set('armLz', 0.70); set('elbowL', 1.45 + 0.05 * sh2);
-    set('bob', 0.024 * Math.abs(sh));
+    set('spineX', 0.10 + 0.04 * sh); set('spineZ', 0.035 * sh2);
+    set('headX', -0.10 + 0.07 * sh); set('headZ', 0.06 * sh2); set('headY', 0.05 * sh);
+    mixArm(keysR, [GESTURE_ARM.faceR[0] + 0.025 * sh, GESTURE_ARM.faceR[1], GESTURE_ARM.faceR[2] - 0.05 * sh, GESTURE_ARM.faceR[3]]);
+    mixArm(keysL, [GESTURE_ARM.chestL[0] + 0.02 * sh2, GESTURE_ARM.chestL[1], GESTURE_ARM.chestL[2] + 0.04 * sh2, GESTURE_ARM.chestL[3]]);
+    set('bob', 0.022 * Math.abs(sh));
   } else if (g.id === 'dance') {
-    const sw = Math.sin(t * 5.0 + ph), sw2 = Math.sin(t * 2.5 + ph);
-    set('spineZ', 0.16 * sw); set('spineY', 0.10 * sw2); set('spineX', 0.02 + 0.03 * Math.abs(sw));
-    set('headZ', 0.12 * sw); set('headY', 0.10 * sw2); set('headX', -0.02);
-    set('hipLz', baseOf('hipLz') + 0.05 * sw); set('hipRz', baseOf('hipRz') - 0.05 * sw);
-    set('armLx', 1.70 + 0.38 * sw); set('armRx', 1.70 - 0.38 * sw);
-    set('armLz', -0.42); set('armRz', 0.42);
-    set('elbowL', 0.62 + 0.22 * sw); set('elbowR', 0.62 - 0.22 * sw);
-    set('bob', 0.030 * Math.abs(sw));
+    // 跳舞：双臂高举过头随节拍左右摆动，身体/胯一起轻摆
+    const sw = Math.sin(t * 4.6 + ph), sw2 = Math.sin(t * 2.3 + ph);
+    set('spineZ', 0.14 * sw); set('spineY', 0.08 * sw2); set('spineX', 0.02 + 0.02 * Math.abs(sw));
+    set('headZ', 0.10 * sw); set('headY', 0.08 * sw2); set('headX', -0.02);
+    set('hipLz', baseOf('hipLz') + 0.045 * sw); set('hipRz', baseOf('hipRz') - 0.045 * sw);
+    mixArm(keysL, [GESTURE_ARM.overL[0] + 0.16 * sw, GESTURE_ARM.overL[1] - 0.09 * sw, GESTURE_ARM.overL[2] + 0.09 * sw, GESTURE_ARM.overL[3]]);
+    mixArm(keysR, [GESTURE_ARM.overR[0] - 0.16 * sw, GESTURE_ARM.overR[1] + 0.09 * sw, GESTURE_ARM.overR[2] - 0.07 * sw, GESTURE_ARM.overR[3]]);
+    set('bob', 0.026 * Math.abs(sw));
   } else if (g.id === 'highfive') {
-    // 击掌：两人同时把右手向前伸到中间，轻轻一碰（同款前伸手臂）
+    // 击掌：两人同时把右手向前伸到中间（手臂前平举、肘微屈）
     const hi = 0.5 + 0.5 * Math.sin(t * 8.5 + ph * 0.5);
-    set('armRx', 1.08 + 0.08 * hi); set('armRz', -1.20); set('elbowR', 0.02 + 0.20 * hi);
-    set('spineX', 0.02 + 0.03 * hi); set('headX', 0.03); set('headZ', 0.04); set('bob', 0.020 * hi);
+    mixArm(keysR, [GESTURE_ARM.highfiveR[0] + 0.06 * hi, GESTURE_ARM.highfiveR[1] + 0.05 * hi, GESTURE_ARM.highfiveR[2] - 0.12 * hi, GESTURE_ARM.highfiveR[3]]);
+    set('spineX', 0.015 + 0.025 * hi); set('headX', 0.02); set('headZ', 0.03); set('bob', 0.018 * hi);
   }
   return o;
 }
