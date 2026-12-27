@@ -1,4 +1,4 @@
-# sync single-file miaomiao app from CDN to GitHub Pages (gesture fix)
+# sync single-file miaomiao app from CDN to GitHub Pages (west balcony laundry cabinet)
 name: sync-miaomiao
 
 on:
@@ -18,7 +18,7 @@ jobs:
       - name: Download single-file app
         run: |
           set -e
-          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/LUPgX9QJkp" -o /tmp/new_index.html
+          curl -fsSL --retry 3 "https://aka.doubaocdn.com/s/yo2UUESrqP" -o /tmp/new_index.html
           s=$(stat -c%s /tmp/new_index.html)
           echo "downloaded bytes: $s"
           test "$s" -gt 1000000
@@ -190,10 +190,15 @@ jobs:
           grep -q "clapOpenL" /tmp/new_index.html
           grep -q "highfiveR" /tmp/new_index.html
           grep -q "const mixArm = (keys, a, b, u)" /tmp/new_index.html
+          grep -q "const CAB_W = 1.34, CAB_H = 2.67, CAB_D = 0.69;" /tmp/new_index.html
+          grep -q "const buildLaundryMachine = (zc, isWasher)" /tmp/new_index.html
+          grep -q "const cabDoor = new THREE.MeshStandardMaterial({ color: 0xf4efe3" /tmp/new_index.html
+          grep -q "DAILY_FX.washer = { frontX: cabBackX + mach.xFront" /tmp/new_index.html
+          grep -q "阳台西端实墙" /tmp/new_index.html
           cp /tmp/new_index.html index.html
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: fix interaction gestures so raised hands go overhead/forward, not backwards" && git push; fi
+          if git diff --cached --quiet; then echo "nothing to commit"; else git commit -m "Sync 妙妙屋 app: move laundry cabinet to balcony west end" && git push; fi
